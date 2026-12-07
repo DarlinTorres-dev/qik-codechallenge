@@ -39,3 +39,22 @@ Todas las variables están documentadas en [backend/.env.example](backend/.env.e
 - **Contraseñas:** se guardan con bcrypt (cost mínimo 12 en producción). bcrypt solo lee los primeros **72 bytes**, por eso el límite se valida en bytes UTF-8 y no en caracteres.
 - **Límite de intentos** en `/auth/register` y `/auth/login`, por IP: `AUTH_RATE_LIMIT` (1–100; máximo 20 en producción) y `AUTH_RATE_TTL_SECONDS` (1–3600; mínimo 30 en producción).
 - **En producción** Swagger, la introspección de GraphQL y los stack traces están desactivados, y los errores internos se devuelven como un `Internal server error` genérico (sin mensajes SQL ni detalles internos). Los errores de negocio conservan su mensaje y su código público.
+
+## App móvil (Expo)
+
+```bash
+cd mobile
+npm ci
+npm start                # abre Expo; escanea el QR con Expo Go
+```
+
+- **El teléfono y el PC deben estar en la misma red Wi-Fi**, con el backend corriendo (`npm run start:dev` en `backend/`) y el puerto 3000 permitido en el firewall de Windows.
+- La app **encuentra el backend sola**: usa la dirección LAN del PC que sirve el bundle a Expo Go (puerto 3000). En el emulador de Android usa `10.0.2.2` y en el simulador de iOS `localhost`. Para apuntar a otro servidor, define `EXPO_PUBLIC_API_URL` (ver [mobile/.env.example](mobile/.env.example)). Un build de release exige `https`.
+- **Sesión:** el token JWT se guarda en `expo-secure-store` (Keychain / Keystore), nunca en AsyncStorage. Al abrir la app se restaura si no ha expirado; al expirar o recibir `UNAUTHENTICATED` del servidor se cierra la sesión y se descarta la caché de datos de ese usuario.
+- **Dinero:** los montos viajan y se muestran como cadenas decimales exactas; la app nunca los convierte a `number`.
+
+```bash
+npm test                 # pruebas (jest-expo + Testing Library)
+npm run test:cov         # con cobertura
+npm run typecheck && npm run lint && npm run format:check
+```
