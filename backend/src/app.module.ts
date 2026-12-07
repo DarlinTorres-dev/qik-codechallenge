@@ -13,6 +13,7 @@ import { createGraphQlErrorFormatter } from './common/errors/graphql-error-forma
 import { type EnvironmentVariables, envValidationSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { AccountsModule } from './modules/accounts/accounts.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -48,6 +49,7 @@ import { UsersModule } from './modules/users/users.module';
     }),
     UsersModule,
     AuthModule,
+    AccountsModule,
     HealthModule,
   ],
   providers: [AppResolver, { provide: APP_FILTER, useClass: DomainExceptionFilter }],

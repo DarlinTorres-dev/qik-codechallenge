@@ -2,12 +2,81 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+type Account {
+  """12 digits, the last one is a Luhn check digit."""
+  accountNumber: String!
+
+  """
+  Current balance. Decimal string with exactly two decimals, e.g. "1500.25". Never a float: amounts are exact.
+  """
+  balance: String!
+  createdAt: DateTime!
+  currency: Currency!
+  id: ID!
+  name: String!
+  status: AccountStatus!
+  type: AccountType!
+  updatedAt: DateTime!
+}
+
+type AccountBalance {
+  accountId: ID!
+
+  """
+  Current balance. Decimal string with exactly two decimals, e.g. "1500.25". Never a float: amounts are exact.
+  """
+  balance: String!
+  currency: Currency!
+}
+
+enum AccountStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum AccountType {
+  CHECKING
+  SAVINGS
+}
+
+input CreateAccountInput {
+  currency: Currency = DOP
+
+  """Friendly name, up to 60 characters. Trimmed; must not be blank."""
+  name: String!
+  type: AccountType!
+}
+
+"""ISO 4217 currency of an account."""
+enum Currency {
+  DOP
+  USD
+}
+
 """
 A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
 """
 scalar DateTime
 
+type Mutation {
+  """Opens a new account, with a zero balance, for the caller."""
+  createAccount(input: CreateAccountInput!): Account!
+}
+
 type Query {
+  """
+  One of the caller's accounts. NOT_FOUND if it does not exist or is not theirs.
+  """
+  account(id: ID!): Account!
+
+  """
+  Current balance of one of the caller's accounts. NOT_FOUND if it is not theirs.
+  """
+  accountBalance(accountId: ID!): AccountBalance!
+
+  """The caller's accounts, oldest first."""
+  accounts: [Account!]!
+
   """The authenticated user, resolved from the access token."""
   me: User!
 
