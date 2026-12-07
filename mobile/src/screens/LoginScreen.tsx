@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import { useAuth } from '../auth/AuthContext';
 import { authErrorMessage, type FieldErrors, hasErrors, validateLogin } from '../auth/validation';
@@ -15,8 +15,11 @@ export function LoginScreen({ navigation }: NativeStackScreenProps<AuthStackPara
   const [failure, setFailure] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // A ref, not state: a second tap can arrive before React has re-rendered the disabled button.
+  const inFlight = useRef(false);
+
   const submit = async () => {
-    if (submitting) {
+    if (inFlight.current) {
       return;
     }
     const found = validateLogin(email, password);
@@ -25,12 +28,14 @@ export function LoginScreen({ navigation }: NativeStackScreenProps<AuthStackPara
     if (hasErrors(found)) {
       return;
     }
+    inFlight.current = true;
     setSubmitting(true);
     try {
       await signIn(email.trim(), password);
     } catch (error) {
       setFailure(authErrorMessage(error));
       setSubmitting(false);
+      inFlight.current = false;
     }
     // On success the navigator swaps this screen out: nothing else to do.
   };

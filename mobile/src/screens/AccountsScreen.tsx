@@ -1,17 +1,19 @@
 import { useQuery } from '@apollo/client/react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ACCOUNTS_QUERY } from '../api/operations';
 import { useAuth } from '../auth/AuthContext';
 import { formatMoney } from '../domain/money';
 import type { Account } from '../domain/types';
+import type { AppStackParamList } from '../navigation/types';
 import { Button, ErrorBanner } from '../ui/components';
 import { colors, spacing } from '../ui/theme';
 
 const TYPE_LABEL = { SAVINGS: 'Ahorros', CHECKING: 'Corriente' } as const;
 
-function AccountRow({ account }: { account: Account }) {
+function AccountRow({ account, onPress }: { account: Account; onPress: () => void }) {
   return (
-    <View accessible style={styles.row}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.row}>
       <View style={styles.rowText}>
         <Text style={styles.name}>{account.name}</Text>
         <Text style={styles.meta}>
@@ -19,12 +21,14 @@ function AccountRow({ account }: { account: Account }) {
         </Text>
       </View>
       <Text style={styles.balance}>{formatMoney(account.balance, account.currency)}</Text>
-    </View>
+    </Pressable>
   );
 }
 
 /** First authenticated screen: proves the whole chain (token → GraphQL → data). */
-export function AccountsScreen() {
+export function AccountsScreen({
+  navigation,
+}: NativeStackScreenProps<AppStackParamList, 'Accounts'>) {
   const { session, signOut } = useAuth();
   const { data, loading, error, refetch } = useQuery(ACCOUNTS_QUERY, {
     notifyOnNetworkStatusChange: true,
@@ -52,9 +56,15 @@ export function AccountsScreen() {
           ListEmptyComponent={<Text style={styles.empty}>Aún no tienes cuentas.</Text>}
           onRefresh={() => void refetch()}
           refreshing={loading}
-          renderItem={({ item }) => <AccountRow account={item} />}
+          renderItem={({ item }) => (
+            <AccountRow
+              account={item}
+              onPress={() => navigation.navigate('AccountDetail', { accountId: item.id })}
+            />
+          )}
         />
       )}
+      <Button onPress={() => navigation.navigate('CreateAccount')} title="Nueva cuenta" />
     </View>
   );
 }

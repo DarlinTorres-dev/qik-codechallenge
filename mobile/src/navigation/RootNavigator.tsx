@@ -5,7 +5,10 @@ import { ActivityIndicator, View } from 'react-native';
 import { createApolloClient } from '../api/apollo-client';
 import { useAuth } from '../auth/AuthContext';
 import { GRAPHQL_URL } from '../config';
+import { AccountDetailScreen } from '../screens/AccountDetailScreen';
 import { AccountsScreen } from '../screens/AccountsScreen';
+import { CreateAccountScreen } from '../screens/CreateAccountScreen';
+import { NewTransactionScreen } from '../screens/NewTransactionScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { RegisterScreen } from '../screens/RegisterScreen';
 import { colors } from '../ui/theme';
@@ -33,6 +36,21 @@ function SignedInApp({ accessToken }: { accessToken: string }) {
           component={AccountsScreen}
           name="Accounts"
           options={{ title: 'Mis cuentas' }}
+        />
+        <AppStack.Screen
+          component={CreateAccountScreen}
+          name="CreateAccount"
+          options={{ title: 'Nueva cuenta' }}
+        />
+        <AppStack.Screen
+          component={AccountDetailScreen}
+          name="AccountDetail"
+          options={{ title: 'Cuenta' }}
+        />
+        <AppStack.Screen
+          component={NewTransactionScreen}
+          name="NewTransaction"
+          options={{ title: 'Nueva transacción' }}
         />
       </AppStack.Navigator>
     </ApolloProvider>

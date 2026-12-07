@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import { useAuth } from '../auth/AuthContext';
 import {
@@ -23,8 +23,11 @@ export function RegisterScreen({
   const [failure, setFailure] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // A ref, not state: a second tap can arrive before React has re-rendered the disabled button.
+  const inFlight = useRef(false);
+
   const submit = async () => {
-    if (submitting) {
+    if (inFlight.current) {
       return;
     }
     const found = validateRegister(fullName, email, password);
@@ -33,12 +36,14 @@ export function RegisterScreen({
     if (hasErrors(found)) {
       return;
     }
+    inFlight.current = true;
     setSubmitting(true);
     try {
       await signUp(email.trim(), password, fullName.trim());
     } catch (error) {
       setFailure(authErrorMessage(error));
       setSubmitting(false);
+      inFlight.current = false;
     }
   };
 

@@ -52,6 +52,8 @@ npm start                # abre Expo; escanea el QR con Expo Go
 - La app **encuentra el backend sola**: usa la dirección LAN del PC que sirve el bundle a Expo Go (puerto 3000). En el emulador de Android usa `10.0.2.2` y en el simulador de iOS `localhost`. Para apuntar a otro servidor, define `EXPO_PUBLIC_API_URL` (ver [mobile/.env.example](mobile/.env.example)). Un build de release exige `https`.
 - **Sesión:** el token JWT se guarda en `expo-secure-store` (Keychain / Keystore), nunca en AsyncStorage. Al abrir la app se restaura si no ha expirado; al expirar o recibir `UNAUTHENTICATED` del servidor se cierra la sesión y se descarta la caché de datos de ese usuario.
 - **Dinero:** los montos viajan y se muestran como cadenas decimales exactas; la app nunca los convierte a `number`.
+- **Funciones:** crear cuentas, ver el detalle de una cuenta (saldo, totales y movimientos más recientes primero), filtrar movimientos por tipo y fechas (`AAAA-MM-DD`, ambos extremos inclusivos), paginar de 20 en 20 y registrar créditos y débitos. Un débito mayor que el saldo muestra *Fondos insuficientes*.
+- **Reintentos seguros:** cada operación lleva una clave de idempotencia; si la conexión falla y el usuario reintenta la misma operación, el servidor la aplica una sola vez. Si cambia el monto o el tipo, es otra operación con otra clave.
 
 ```bash
 npm test                 # pruebas (jest-expo + Testing Library)

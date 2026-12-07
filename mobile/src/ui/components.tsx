@@ -83,7 +83,57 @@ export function Screen({ children }: { children: ReactNode }) {
   return <View style={styles.screen}>{children}</View>;
 }
 
+interface SegmentedControlProps<T extends string> {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}
+
+export function SegmentedControl<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: SegmentedControlProps<T>) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.segments}>
+        {options.map((option) => {
+          const selected = option.value === value;
+          return (
+            <Pressable
+              key={option.value}
+              accessibilityLabel={option.label}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              onPress={() => onChange(option.value)}
+              style={[styles.segment, selected ? styles.segmentSelected : null]}
+            >
+              <Text style={selected ? styles.segmentTextSelected : styles.segmentText}>
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
 const styles = StyleSheet.create({
+  segments: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: 8,
+    borderWidth: 1,
+    flexDirection: 'row',
+    overflow: 'hidden',
+  },
+  segment: { alignItems: 'center', flex: 1, justifyContent: 'center', minHeight: 44 },
+  segmentSelected: { backgroundColor: colors.primary },
+  segmentText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  segmentTextSelected: { color: colors.primaryText, fontSize: 14, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
   field: { marginBottom: spacing.md },
   label: { color: colors.text, fontSize: 14, fontWeight: '600', marginBottom: spacing.xs },

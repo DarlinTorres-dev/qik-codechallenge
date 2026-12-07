@@ -45,16 +45,19 @@ function mount(mocks: MockLink.MockedResponse[]) {
   const client = new ApolloClient({ cache: new InMemoryCache(), link: new MockLink(mocks) });
   return render(
     <ApolloProvider client={client}>
-      <AccountsScreen />
+      <AccountsScreen navigation={navigation as never} route={{ key: 'a', name: 'Accounts' }} />
     </ApolloProvider>,
   );
 }
+
+const navigation = { navigate: jest.fn() };
 
 const withTypename = (list: Account[]) => list.map((a) => ({ ...a, __typename: 'AccountDto' }));
 
 afterEach(() => {
   jest.restoreAllMocks();
   signOut.mockClear();
+  navigation.navigate.mockClear();
 });
 
 describe('AccountsScreen', () => {
@@ -107,5 +110,26 @@ describe('AccountsScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
 
     expect(signOut).toHaveBeenCalled();
+  });
+
+  it('opens the detail of the tapped account', async () => {
+    await mount([
+      {
+        request: { query: ACCOUNTS_QUERY },
+        result: { data: { accounts: withTypename(accounts) } },
+      },
+    ]);
+
+    await fireEvent.press(await screen.findByText('Dólares'));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('AccountDetail', { accountId: 'a2' });
+  });
+
+  it('opens the form to create an account', async () => {
+    await mount([{ request: { query: ACCOUNTS_QUERY }, result: { data: { accounts: [] } } }]);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Nueva cuenta' }));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('CreateAccount');
   });
 });
