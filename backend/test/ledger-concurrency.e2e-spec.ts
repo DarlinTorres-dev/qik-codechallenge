@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { createApp, resetDatabase } from './helpers/create-app';
+import { createApp, flushCache, resetDatabase } from './helpers/create-app';
 import { graphql, type Session, signUp } from './helpers/graphql';
 import {
   centsOf,
@@ -74,6 +74,7 @@ describe('Ledger concurrency (real PostgreSQL, requests truly in parallel)', () 
 
   beforeEach(async () => {
     await db.query('TRUNCATE TABLE accounts CASCADE');
+    await flushCache(app); // raw SQL bypasses the cache invalidation: start every test cold
   });
 
   afterAll(async () => {

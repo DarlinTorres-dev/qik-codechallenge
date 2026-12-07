@@ -3,6 +3,7 @@ import { Args, ID, Mutation, Query, Resolver } from '@nestjs/graphql';
 import type { AuthenticatedUser } from '../../../common/auth/authenticated-request';
 import { CurrentUser } from '../../../common/auth/current-user.decorator';
 import { Money } from '../../../common/money/money';
+import { UserRateLimit } from '../../../rate-limit/user-rate-limit.guard';
 import { GetBalanceSummaryUseCase } from '../application/get-balance-summary.use-case';
 import { ListTransactionsUseCase } from '../application/list-transactions.use-case';
 import { RecordTransactionUseCase } from '../application/record-transaction.use-case';
@@ -28,6 +29,7 @@ export class LedgerResolver {
     private readonly getBalanceSummary: GetBalanceSummaryUseCase,
   ) {}
 
+  @UserRateLimit()
   @Mutation(() => TransactionDto, {
     name: 'recordTransaction',
     description:

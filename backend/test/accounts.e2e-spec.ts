@@ -5,7 +5,7 @@ import { isValidAccountNumber } from '../src/modules/accounts/domain/account-num
 import { AccountEntity } from '../src/modules/accounts/infrastructure/account.entity';
 import { AccountNumberGenerator } from '../src/modules/accounts/domain/ports';
 import { SequenceAccountNumberGenerator } from '../src/modules/accounts/testing/in-memory-account.repository';
-import { createApp, resetDatabase } from './helpers/create-app';
+import { createApp, flushCache, resetDatabase } from './helpers/create-app';
 import { graphql, type Session, signUp } from './helpers/graphql';
 
 interface AccountView {
@@ -62,6 +62,7 @@ describe('Accounts (GraphQL, real PostgreSQL)', () => {
     // Every test starts without accounts; the users stay.
     // CASCADE: ledger entries reference accounts (TRUNCATE is not blocked by the append-only trigger).
     await db.query('TRUNCATE TABLE accounts CASCADE');
+    await flushCache(app); // raw SQL bypasses the cache invalidation: start every test cold
   });
 
   afterAll(async () => {

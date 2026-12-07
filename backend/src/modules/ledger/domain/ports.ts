@@ -36,6 +36,16 @@ export abstract class LedgerUnitOfWork {
   abstract run<T>(work: (session: LedgerSession) => Promise<T>): Promise<T>;
 }
 
+/**
+ * Drops the derived read data (cached summaries and account lists) that a new ledger entry made
+ * stale. Called only AFTER the database transaction has committed, never inside it.
+ * Contract: it must never throw. The entry is already stored, so a failure here (e.g. Redis down)
+ * is handled and logged by the implementation, not turned into an error for the caller.
+ */
+export abstract class LedgerCacheInvalidator {
+  abstract entryRecorded(ownerId: string, accountId: string): Promise<void>;
+}
+
 /** Read side. Callers must already have verified that the account belongs to the user. */
 export abstract class TransactionReadRepository {
   /** Newest first (created_at DESC, id DESC). */

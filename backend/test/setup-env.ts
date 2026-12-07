@@ -32,3 +32,8 @@ process.env.JWT_EXPIRES_IN_SECONDS = '3600';
 process.env.BCRYPT_COST = '4'; // bcrypt minimum: keeps the suite fast (production uses 12)
 process.env.AUTH_RATE_LIMIT = '100'; // the allowed maximum; the throttling test builds its own low-limit app
 process.env.AUTH_RATE_TTL_SECONDS = '60';
+process.env.LOG_LEVEL = 'silent'; // the logging spec raises it for its own app
+// Per-user limit on createAccount / recordTransaction: the allowed maximum, so the concurrency
+// suites (dozens of mutations from one user) are never throttled. The rate-limit spec sets its own.
+process.env.USER_RATE_LIMIT = '1000';
+process.env.USER_RATE_TTL_SECONDS = '60';

@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { Money } from '../../../common/money/money';
 import { type Account } from '../../accounts/domain/account';
 import { IdempotencyKeyTakenError } from '../domain/ledger.errors';
-import { type LedgerSession, LedgerUnitOfWork, TransactionReadRepository } from '../domain/ports';
+import {
+  LedgerCacheInvalidator,
+  type LedgerSession,
+  LedgerUnitOfWork,
+  TransactionReadRepository,
+} from '../domain/ports';
 import type {
   BalanceSummary,
   LedgerTransaction,
@@ -97,6 +102,24 @@ export class InMemoryLedger extends LedgerUnitOfWork {
         return Promise.resolve();
       },
     };
+  }
+}
+
+/** Records every invalidation request, and can be told to fail (to prove a failure is contained). */
+export class SpyLedgerCacheInvalidator extends LedgerCacheInvalidator {
+  calls: { ownerId: string; accountId: string }[] = [];
+  /** Snapshot of the ledger at each call: shows what was already committed when it was invoked. */
+  seenEntries: number[] = [];
+  failWith?: Error;
+
+  constructor(private readonly ledger?: { entries: unknown[] }) {
+    super();
+  }
+
+  entryRecorded(ownerId: string, accountId: string): Promise<void> {
+    this.calls.push({ ownerId, accountId });
+    this.seenEntries.push(this.ledger?.entries.length ?? -1);
+    return this.failWith ? Promise.reject(this.failWith) : Promise.resolve();
   }
 }
 

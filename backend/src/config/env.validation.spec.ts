@@ -108,6 +108,86 @@ describe('envValidationSchema', () => {
     });
   });
 
+  describe('cache, Redis, pool, lock timeout, per-user rate limit and logging (Block 5)', () => {
+    it('applies safe defaults', () => {
+      const result = validate(validEnv);
+
+      expect(result.error).toBeUndefined();
+      expect(result.value).toMatchObject({
+        LOG_LEVEL: 'info',
+        CACHE_ENABLED: true,
+        CACHE_TTL_SECONDS: 30,
+        REDIS_COMMAND_TIMEOUT_MS: 250,
+        REDIS_COOLDOWN_MS: 5000,
+        DB_POOL_MAX: 20,
+        DB_POOL_CONNECTION_TIMEOUT_MS: 5000,
+        DB_POOL_IDLE_TIMEOUT_MS: 30_000,
+        LEDGER_LOCK_TIMEOUT_MS: 5000,
+        USER_RATE_LIMIT: 60,
+        USER_RATE_TTL_SECONDS: 60,
+      });
+    });
+
+    it('coerces the CACHE_ENABLED string coming from process.env', () => {
+      expect(validate({ ...validEnv, CACHE_ENABLED: 'false' }).value).toMatchObject({
+        CACHE_ENABLED: false,
+      });
+      expect(validate({ ...validEnv, CACHE_ENABLED: 'true' }).value).toMatchObject({
+        CACHE_ENABLED: true,
+      });
+    });
+
+    it.each([
+      ['LOG_LEVEL', 'verbose'],
+      ['CACHE_ENABLED', 'maybe'],
+      ['CACHE_TTL_SECONDS', '0'],
+      ['CACHE_TTL_SECONDS', '301'],
+      ['REDIS_COMMAND_TIMEOUT_MS', '49'],
+      ['REDIS_COMMAND_TIMEOUT_MS', '5001'],
+      ['REDIS_COOLDOWN_MS', '-1'],
+      ['REDIS_COOLDOWN_MS', '60001'],
+      ['DB_POOL_MAX', '1'],
+      ['DB_POOL_MAX', '101'],
+      ['DB_POOL_CONNECTION_TIMEOUT_MS', '499'],
+      ['DB_POOL_IDLE_TIMEOUT_MS', '999'],
+      ['LEDGER_LOCK_TIMEOUT_MS', '99'],
+      ['LEDGER_LOCK_TIMEOUT_MS', '60001'],
+      ['USER_RATE_LIMIT', '0'],
+      ['USER_RATE_LIMIT', '1001'],
+      ['USER_RATE_TTL_SECONDS', '0'],
+      ['USER_RATE_TTL_SECONDS', '3601'],
+    ])('rejects an invalid %s (%s)', (key, badValue) => {
+      expect(invalidKeys({ ...validEnv, [key]: badValue })).toContain(key);
+    });
+
+    it.each(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])(
+      'accepts LOG_LEVEL=%s',
+      (level) => {
+        expect(validate({ ...validEnv, LOG_LEVEL: level }).error).toBeUndefined();
+      },
+    );
+
+    it('caps the per-user limit at 300 per window and requires 30 s windows in production', () => {
+      const production = { ...validEnv, NODE_ENV: 'production', BCRYPT_COST: '12' };
+
+      expect(validate({ ...production, USER_RATE_LIMIT: '300' }).error).toBeUndefined();
+      expect(invalidKeys({ ...production, USER_RATE_LIMIT: '301' })).toContain('USER_RATE_LIMIT');
+      expect(validate({ ...production, USER_RATE_TTL_SECONDS: '30' }).error).toBeUndefined();
+      expect(invalidKeys({ ...production, USER_RATE_TTL_SECONDS: '29' })).toContain(
+        'USER_RATE_TTL_SECONDS',
+      );
+    });
+
+    it('allows up to 1000 per window outside production (what the concurrency suites use)', () => {
+      expect(validate({ ...validEnv, USER_RATE_LIMIT: '1000' }).error).toBeUndefined();
+    });
+
+    it('keeps the production defaults valid', () => {
+      expect(
+        validate({ ...validEnv, NODE_ENV: 'production', BCRYPT_COST: '12' }).error,
+      ).toBeUndefined();
+    });
+  });
   describe('auth rate limiting', () => {
     const production = { ...validEnv, NODE_ENV: 'production', BCRYPT_COST: '12' };
 

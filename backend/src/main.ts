@@ -7,7 +7,8 @@ import { configureApp } from './app.setup';
 import type { EnvironmentVariables } from './config/env.validation';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  // bufferLogs: startup messages are held until the JSON logger is installed by configureApp().
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
   configureApp(app);
 
   const config = app.get<ConfigService<EnvironmentVariables, true>>(ConfigService);

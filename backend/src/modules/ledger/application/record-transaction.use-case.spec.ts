@@ -11,7 +11,7 @@ import {
   InvalidAmountError,
 } from '../domain/ledger.errors';
 import { TransactionType } from '../domain/transaction';
-import { InMemoryLedger } from '../testing/in-memory-ledger';
+import { InMemoryLedger, SpyLedgerCacheInvalidator } from '../testing/in-memory-ledger';
 import { RecordTransactionUseCase } from './record-transaction.use-case';
 
 const ANA = '11111111-1111-4111-8111-111111111111';
@@ -42,6 +42,7 @@ const ACCOUNT_BRUNO = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 describe('RecordTransactionUseCase', () => {
   let ledger: InMemoryLedger;
+  let invalidator: SpyLedgerCacheInvalidator;
   let useCase: RecordTransactionUseCase;
 
   const run = (
@@ -70,7 +71,8 @@ describe('RecordTransactionUseCase', () => {
     ledger.addAccount(makeAccount(ACCOUNT_A, ANA, '100.00'));
     ledger.addAccount(makeAccount(ACCOUNT_B, ANA, '0.00'));
     ledger.addAccount(makeAccount(ACCOUNT_BRUNO, BRUNO, '500.00'));
-    useCase = new RecordTransactionUseCase(ledger);
+    invalidator = new SpyLedgerCacheInvalidator(ledger);
+    useCase = new RecordTransactionUseCase(ledger, invalidator);
   });
 
   describe('credits and debits', () => {
@@ -326,6 +328,75 @@ describe('RecordTransactionUseCase', () => {
       const ok = await run(TransactionType.DEBIT, '50.00', { idempotencyKey: KEY });
 
       expect(ok.amount.toString()).toBe('50.00');
+    });
+  });
+
+  describe('cache invalidation (derived read data, never the source of truth)', () => {
+    it('invalidates the owner and the account after a new entry is stored', async () => {
+      await run(TransactionType.CREDIT, '5.00');
+
+      expect(invalidator.calls).toEqual([{ ownerId: ANA, accountId: ACCOUNT_A }]);
+    });
+
+    it('invalidates only AFTER the entry is committed, never before it exists', async () => {
+      await run(TransactionType.CREDIT, '5.00');
+
+      expect(invalidator.seenEntries).toEqual([1]); // the entry was already stored when it ran
+    });
+
+    it('does not invalidate when the operation is rejected', async () => {
+      await run(TransactionType.DEBIT, '500.00').catch(() => undefined); // insufficient funds
+      await run(TransactionType.CREDIT, '0.00').catch(() => undefined); // invalid amount
+      await run(TransactionType.CREDIT, '1.00', { ownerId: BRUNO }).catch(() => undefined); // not theirs
+
+      expect(invalidator.calls).toEqual([]);
+    });
+
+    it('does not invalidate when the transaction is rolled back', async () => {
+      ledger.failAt = { point: 'afterUpdateBalance', error: new Error('boom') };
+
+      await run(TransactionType.DEBIT, '10.00').catch(() => undefined);
+
+      expect(invalidator.calls).toEqual([]);
+    });
+
+    it('does not invalidate on an idempotent replay: nothing changed', async () => {
+      await run(TransactionType.DEBIT, '10.00', { idempotencyKey: 'replay-key-0001' });
+      await run(TransactionType.DEBIT, '10.00', { idempotencyKey: 'replay-key-0001' });
+      await run(TransactionType.DEBIT, '10.00', { idempotencyKey: 'replay-key-0001' });
+
+      expect(invalidator.calls).toHaveLength(1);
+    });
+
+    it('invalidates once for a retry that ends up creating the entry (UNIQUE backstop path)', async () => {
+      ledger.blindLookups = 1; // no winner exists, so the retry pass simply creates the entry
+
+      await run(TransactionType.CREDIT, '1.00', { idempotencyKey: 'retry-key-0002' });
+
+      expect(invalidator.calls).toHaveLength(1);
+    });
+
+    it('a failing invalidation NEVER fails the committed operation, nor changes its result', async () => {
+      invalidator.failWith = new Error('redis exploded');
+
+      const entry = await run(TransactionType.DEBIT, '30.00');
+
+      expect(entry.balanceAfter.toString()).toBe('70.00');
+      expect(balanceOf(ACCOUNT_A)).toBe('70.00'); // the write is intact
+      expect(ledger.entries).toHaveLength(1);
+      expect(invalidator.calls).toHaveLength(1); // it was attempted
+    });
+
+    it('invalidates once per created entry in a sequence', async () => {
+      await run(TransactionType.CREDIT, '1.00');
+      await run(TransactionType.DEBIT, '1.00');
+      await run(TransactionType.CREDIT, '1.00', { accountId: ACCOUNT_B });
+
+      expect(invalidator.calls.map((call) => call.accountId)).toEqual([
+        ACCOUNT_A,
+        ACCOUNT_A,
+        ACCOUNT_B,
+      ]);
     });
   });
 

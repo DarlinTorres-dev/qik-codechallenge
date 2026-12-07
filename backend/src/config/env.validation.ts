@@ -16,6 +16,17 @@ export interface EnvironmentVariables {
   BCRYPT_COST: number;
   AUTH_RATE_LIMIT: number;
   AUTH_RATE_TTL_SECONDS: number;
+  LOG_LEVEL: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+  CACHE_ENABLED: boolean;
+  CACHE_TTL_SECONDS: number;
+  REDIS_COMMAND_TIMEOUT_MS: number;
+  REDIS_COOLDOWN_MS: number;
+  DB_POOL_MAX: number;
+  DB_POOL_CONNECTION_TIMEOUT_MS: number;
+  DB_POOL_IDLE_TIMEOUT_MS: number;
+  LEDGER_LOCK_TIMEOUT_MS: number;
+  USER_RATE_LIMIT: number;
+  USER_RATE_TTL_SECONDS: number;
 }
 
 /** Placeholder shipped in .env.example; must never reach production. */
@@ -76,6 +87,43 @@ export const envValidationSchema = Joi.object<EnvironmentVariables, true>({
     .default(10)
     .when('NODE_ENV', { is: 'production', then: Joi.number().max(20) }),
   AUTH_RATE_TTL_SECONDS: Joi.number()
+    .integer()
+    .min(1)
+    .max(3600)
+    .default(60)
+    .when('NODE_ENV', { is: 'production', then: Joi.number().min(30) }),
+
+  LOG_LEVEL: Joi.string()
+    .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')
+    .default('info'),
+
+  // --- Read cache (Redis). It only ever holds derived, disposable data: see CacheService. ---
+  CACHE_ENABLED: Joi.boolean().default(true), // kill switch: false = every read goes to PostgreSQL
+  // Upper bound of staleness if an invalidation is ever lost (Redis down at the wrong moment).
+  CACHE_TTL_SECONDS: Joi.number().integer().min(1).max(300).default(30),
+  // A hung Redis must cost a request at most this long before it degrades to PostgreSQL.
+  REDIS_COMMAND_TIMEOUT_MS: Joi.number().integer().min(50).max(5000).default(250),
+  // After a Redis failure, reads skip the cache for this long instead of paying a timeout each.
+  REDIS_COOLDOWN_MS: Joi.number().integer().min(0).max(60_000).default(5000),
+
+  // --- PostgreSQL connection pool. Requests waiting for an account lock keep their connection,
+  // so the pool must be larger than the expected concurrency on one hot account. ---
+  DB_POOL_MAX: Joi.number().integer().min(2).max(100).default(20),
+  // Waiting for a free connection fails after this long instead of hanging the request.
+  DB_POOL_CONNECTION_TIMEOUT_MS: Joi.number().integer().min(500).max(60_000).default(5000),
+  DB_POOL_IDLE_TIMEOUT_MS: Joi.number().integer().min(1000).max(600_000).default(30_000),
+  // Max time an operation waits for another one holding the same account (SET LOCAL lock_timeout).
+  LEDGER_LOCK_TIMEOUT_MS: Joi.number().integer().min(100).max(60_000).default(5000),
+
+  // Per-USER limit on the money-moving mutations (createAccount, recordTransaction), counted
+  // separately for each one: requests per window. Bounded so it cannot be disabled by a typo.
+  USER_RATE_LIMIT: Joi.number()
+    .integer()
+    .min(1)
+    .max(1000)
+    .default(60)
+    .when('NODE_ENV', { is: 'production', then: Joi.number().max(300) }),
+  USER_RATE_TTL_SECONDS: Joi.number()
     .integer()
     .min(1)
     .max(3600)

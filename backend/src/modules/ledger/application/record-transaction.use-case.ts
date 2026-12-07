@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { Money } from '../../../common/money/money';
 import { AccountNotFoundError } from '../../accounts/domain/account.errors';
 import { IdempotencyConflictError, IdempotencyKeyTakenError } from '../domain/ledger.errors';
 import { LedgerPolicy } from '../domain/ledger-policy';
-import { LedgerUnitOfWork } from '../domain/ports';
+import { LedgerCacheInvalidator, LedgerUnitOfWork } from '../domain/ports';
 import type { LedgerTransaction, TransactionType } from '../domain/transaction';
 
 export interface RecordTransactionCommand {
@@ -17,9 +17,20 @@ export interface RecordTransactionCommand {
   idempotencyKey?: string | null;
 }
 
+/** An entry together with whether THIS call created it (false: an idempotent replay). */
+interface Outcome {
+  entry: LedgerTransaction;
+  created: boolean;
+}
+
 @Injectable()
 export class RecordTransactionUseCase {
-  constructor(private readonly unitOfWork: LedgerUnitOfWork) {}
+  private readonly logger = new Logger(RecordTransactionUseCase.name);
+
+  constructor(
+    private readonly unitOfWork: LedgerUnitOfWork,
+    private readonly caches: LedgerCacheInvalidator,
+  ) {}
 
   /**
    * Applies a credit or a debit to one of the caller's accounts, atomically.
@@ -39,6 +50,14 @@ export class RecordTransactionUseCase {
    * @throws AccountNotFoundError for a missing account AND for one owned by someone else.
    */
   async execute(command: RecordTransactionCommand): Promise<LedgerTransaction> {
+    const { entry, created } = await this.applyWithRetry(command);
+    if (created) {
+      await this.invalidateCaches(command); // only after the COMMIT, and only if something changed
+    }
+    return entry;
+  }
+
+  private async applyWithRetry(command: RecordTransactionCommand): Promise<Outcome> {
     try {
       return await this.attempt(command);
     } catch (error) {
@@ -49,7 +68,21 @@ export class RecordTransactionUseCase {
     }
   }
 
-  private attempt(command: RecordTransactionCommand): Promise<LedgerTransaction> {
+  /**
+   * The database transaction has committed: the operation is a fact. Dropping the derived read data
+   * it made stale is best effort and must NEVER fail the request or touch the stored result.
+   */
+  private async invalidateCaches(command: RecordTransactionCommand): Promise<void> {
+    try {
+      await this.caches.entryRecorded(command.ownerId, command.accountId);
+    } catch (error) {
+      this.logger.error(
+        `Cache invalidation after a committed entry failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+    }
+  }
+
+  private attempt(command: RecordTransactionCommand): Promise<Outcome> {
     const description = normalizeDescription(command.description);
     const idempotencyKey = command.idempotencyKey ?? null;
 
@@ -70,7 +103,8 @@ export class RecordTransactionUseCase {
           if (!sameOperation) {
             throw new IdempotencyConflictError();
           }
-          return existing; // a retry: answered from the original, even if funds changed since
+          // a retry: answered from the original, even if funds changed since; nothing was written
+          return { entry: existing, created: false };
         }
       }
 
@@ -84,7 +118,7 @@ export class RecordTransactionUseCase {
         idempotencyKey,
       });
       await session.updateBalance(account.id, balanceAfter);
-      return entry;
+      return { entry, created: true };
     });
   }
 }

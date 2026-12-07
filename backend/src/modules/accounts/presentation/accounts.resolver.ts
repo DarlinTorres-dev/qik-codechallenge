@@ -2,6 +2,7 @@ import { ParseUUIDPipe } from '@nestjs/common';
 import { Args, ID, Mutation, Query, Resolver } from '@nestjs/graphql';
 import type { AuthenticatedUser } from '../../../common/auth/authenticated-request';
 import { CurrentUser } from '../../../common/auth/current-user.decorator';
+import { UserRateLimit } from '../../../rate-limit/user-rate-limit.guard';
 import { CreateAccountUseCase } from '../application/create-account.use-case';
 import { GetAccountBalanceUseCase } from '../application/get-account-balance.use-case';
 import { GetAccountUseCase } from '../application/get-account.use-case';
@@ -22,6 +23,7 @@ export class AccountsResolver {
     private readonly getAccountBalance: GetAccountBalanceUseCase,
   ) {}
 
+  @UserRateLimit()
   @Mutation(() => AccountDto, {
     name: 'createAccount',
     description: 'Opens a new account, with a zero balance, for the caller.',

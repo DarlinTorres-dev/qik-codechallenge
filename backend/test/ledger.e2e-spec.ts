@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { LedgerSession, LedgerUnitOfWork } from '../src/modules/ledger/domain/ports';
 import { TypeOrmLedgerUnitOfWork } from '../src/modules/ledger/infrastructure/typeorm-ledger.unit-of-work';
-import { createApp, resetDatabase } from './helpers/create-app';
+import { createApp, flushCache, resetDatabase } from './helpers/create-app';
 import { graphql, type GraphqlResponse, type Session, signUp } from './helpers/graphql';
 import {
   centsOf,
@@ -76,6 +76,7 @@ describe('Ledger (GraphQL, real PostgreSQL)', () => {
 
   beforeEach(async () => {
     await db.query('TRUNCATE TABLE accounts CASCADE'); // also empties transactions
+    await flushCache(app); // raw SQL bypasses the cache invalidation: start every test cold
   });
 
   afterAll(async () => {

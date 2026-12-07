@@ -34,6 +34,18 @@ export class BalanceLimitExceededError extends DomainError {
   }
 }
 
+/**
+ * Another operation held the account longer than LEDGER_LOCK_TIMEOUT_MS. Nothing was written, so
+ * it is safe to retry; with an idempotency key the retry can never duplicate the operation.
+ */
+export class LedgerBusyError extends DomainError {
+  readonly code = 'LEDGER_BUSY';
+
+  constructor() {
+    super('The account is busy with another operation; please retry shortly');
+  }
+}
+
 /** The same idempotency key was already used on this account for a DIFFERENT operation. */
 export class IdempotencyConflictError extends DomainError {
   readonly code = 'IDEMPOTENCY_CONFLICT';
