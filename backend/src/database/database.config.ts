@@ -21,6 +21,8 @@ export function buildDataSourceOptions(settings: DatabaseSettings): DataSourceOp
     ...settings,
     synchronize: false,
     migrationsRun: false,
+    // Generate UUIDs with PostgreSQL's built-in gen_random_uuid() (no extension to install).
+    uuidExtension: 'pgcrypto',
     entities: [join(__dirname, '..', 'modules', '**', '*.entity.{ts,js}')],
     migrations: [join(__dirname, 'migrations', '*.{ts,js}')],
   };

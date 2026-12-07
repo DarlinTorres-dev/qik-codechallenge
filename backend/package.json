@@ -5,7 +5,7 @@
   "private": true,
   "license": "UNLICENSED",
   "engines": {
-    "node": ">=22.13.0"
+    "node": "^22.13.0 || >=24.11.0"
   },
   "scripts": {
     "build": "nest build",
@@ -35,10 +35,13 @@
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.2.12",
     "@nestjs/graphql": "^13.4.5",
+    "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.2.12",
     "@nestjs/swagger": "^11.4.8",
     "@nestjs/terminus": "^11.1.1",
+    "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^11.0.3",
+    "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "graphql": "^16.15.0",
@@ -47,7 +50,11 @@
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "typeorm": "^0.3.31"
+    "typeorm": "^1.1.4"
+  },
+  "overrides": {
+    "ws": "8.23.1",
+    "@graphql-tools/utils": "12.0.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -78,7 +85,7 @@
     "transform": {
       "^.+\\.ts$": "ts-jest"
     },
-    "collectCoverageFrom": ["**/*.ts", "!**/*.module.ts", "!main.ts", "!**/database/data-source.ts", "!**/migrations/**"],
+    "collectCoverageFrom": ["**/*.ts", "!**/*.module.ts", "!main.ts", "!**/database/data-source.ts", "!**/migrations/**", "!**/testing/**"],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
   }

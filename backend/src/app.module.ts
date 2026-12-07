@@ -2,13 +2,19 @@ import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_FILTER } from '@nestjs/core';
 import { GraphQLModule } from '@nestjs/graphql';
+import type { Request } from 'express';
 import { join } from 'node:path';
 import { AppResolver } from './app.resolver';
 import { RedisModule } from './cache/redis.module';
+import { DomainExceptionFilter } from './common/errors/domain-exception.filter';
+import { createGraphQlErrorFormatter } from './common/errors/graphql-error-formatter';
 import { type EnvironmentVariables, envValidationSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
@@ -31,13 +37,19 @@ import { HealthModule } from './health/health.module';
           sortSchema: true,
           playground: false, // deprecated GraphQL Playground; Apollo Sandbox is served instead
           introspection: !isProduction,
+          includeStacktraceInErrorResponses: !isProduction,
+          formatError: createGraphQlErrorFormatter(isProduction),
           // Explicit, because relying on Apollo's NODE_ENV-based default proved unreliable here.
           plugins: isProduction ? [] : [ApolloServerPluginLandingPageLocalDefault()],
+          // Exposes the HTTP request to guards and decorators (JWT guard, @CurrentUser()).
+          context: ({ req }: { req: Request }) => ({ req }),
         };
       },
     }),
+    UsersModule,
+    AuthModule,
     HealthModule,
   ],
-  providers: [AppResolver],
+  providers: [AppResolver, { provide: APP_FILTER, useClass: DomainExceptionFilter }],
 })
 export class AppModule {}

@@ -22,5 +22,13 @@ for (const [key, value] of Object.entries(composeDefaults)) {
   process.env[key] ??= value;
 }
 
+// Forced values: tests must be deterministic and isolated regardless of the developer's .env.
+// NODE_ENV has no default in the app, so it is set explicitly here (Jest also sets it to 'test').
+process.env.NODE_ENV = 'test';
 process.env.DB_NAME = 'qik_ledger_test';
 process.env.REDIS_DB = '1';
+process.env.JWT_SECRET = 'e2e-test-only-secret-0123456789abcdef0123456789';
+process.env.JWT_EXPIRES_IN_SECONDS = '3600';
+process.env.BCRYPT_COST = '4'; // bcrypt minimum: keeps the suite fast (production uses 12)
+process.env.AUTH_RATE_LIMIT = '100'; // the allowed maximum; the throttling test builds its own low-limit app
+process.env.AUTH_RATE_TTL_SECONDS = '60';

@@ -1,26 +1,9 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import { TypeOrmHealthIndicator } from '@nestjs/terminus';
 import Redis from 'ioredis';
 import request from 'supertest';
-import type { App } from 'supertest/types';
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/app.setup';
 import { REDIS_CLIENT } from '../src/cache/redis.constants';
-
-const httpServer = (app: INestApplication): App => app.getHttpServer() as App;
-
-async function createApp(
-  customize?: (builder: ReturnType<typeof Test.createTestingModule>) => void,
-): Promise<INestApplication> {
-  const builder = Test.createTestingModule({ imports: [AppModule] });
-  customize?.(builder);
-  const moduleRef = await builder.compile();
-  const app = moduleRef.createNestApplication();
-  configureApp(app);
-  await app.init();
-  return app;
-}
+import { createApp, httpServer } from './helpers/create-app';
 
 describe('GET /health (real PostgreSQL + Redis)', () => {
   let app: INestApplication;
@@ -33,7 +16,7 @@ describe('GET /health (real PostgreSQL + Redis)', () => {
     await app.close();
   });
 
-  it('returns 200 with database and redis up', async () => {
+  it('is public and returns 200 with database and redis up', async () => {
     const response = await request(httpServer(app)).get('/health').expect(200);
 
     expect(response.body).toMatchObject({
@@ -43,7 +26,7 @@ describe('GET /health (real PostgreSQL + Redis)', () => {
     });
   });
 
-  it('serves the GraphQL endpoint', async () => {
+  it('serves the public GraphQL ping without a token', async () => {
     const response = await request(httpServer(app))
       .post('/graphql')
       .send({ query: '{ ping }' })
