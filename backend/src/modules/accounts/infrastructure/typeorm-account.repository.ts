@@ -54,7 +54,8 @@ export class TypeOrmAccountRepository extends AccountRepository {
   }
 }
 
-function toAccount(entity: AccountEntity): Account {
+/** Shared with the ledger module, which reads accounts inside its own PostgreSQL transaction. */
+export function toAccount(entity: AccountEntity): Account {
   return {
     id: entity.id,
     ownerId: entity.userId,

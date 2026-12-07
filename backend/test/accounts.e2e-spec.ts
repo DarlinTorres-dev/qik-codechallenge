@@ -60,7 +60,8 @@ describe('Accounts (GraphQL, real PostgreSQL)', () => {
 
   beforeEach(async () => {
     // Every test starts without accounts; the users stay.
-    await db.query('TRUNCATE TABLE accounts');
+    // CASCADE: ledger entries reference accounts (TRUNCATE is not blocked by the append-only trigger).
+    await db.query('TRUNCATE TABLE accounts CASCADE');
   });
 
   afterAll(async () => {

@@ -1,0 +1,73 @@
+import { DomainError } from '../../../common/errors/domain.error';
+
+export class InsufficientFundsError extends DomainError {
+  readonly code = 'INSUFFICIENT_FUNDS';
+
+  constructor() {
+    super('Insufficient funds');
+  }
+}
+
+/** Credits and debits must move a strictly positive amount. */
+export class InvalidAmountError extends DomainError {
+  readonly code = 'INVALID_AMOUNT';
+
+  constructor() {
+    super('Amount must be greater than zero');
+  }
+}
+
+export class AccountNotActiveError extends DomainError {
+  readonly code = 'ACCOUNT_NOT_ACTIVE';
+
+  constructor() {
+    super('The account is not active');
+  }
+}
+
+/** A credit that would push the balance past what the database can represent (BIGINT). */
+export class BalanceLimitExceededError extends DomainError {
+  readonly code = 'BALANCE_LIMIT_EXCEEDED';
+
+  constructor() {
+    super('The resulting balance exceeds the maximum supported amount');
+  }
+}
+
+/** The same idempotency key was already used on this account for a DIFFERENT operation. */
+export class IdempotencyConflictError extends DomainError {
+  readonly code = 'IDEMPOTENCY_CONFLICT';
+
+  constructor() {
+    super('The idempotency key was already used with different parameters');
+  }
+}
+
+export class InvalidDateRangeError extends DomainError {
+  readonly code = 'INVALID_DATE_RANGE';
+
+  constructor() {
+    super('"from" must not be later than "to"');
+  }
+}
+
+export class InvalidPaginationError extends DomainError {
+  readonly code = 'INVALID_PAGINATION';
+
+  constructor() {
+    super('page must be at least 1 and pageSize must be between 1 and 100');
+  }
+}
+
+/**
+ * Internal signal between the persistence layer and the record use case: the UNIQUE constraint on
+ * (account_id, idempotency_key) fired, i.e. a concurrent request stored the same key first.
+ * NOT a DomainError on purpose: it never reaches a client; the use case retries once and then
+ * answers from the stored entry.
+ */
+export class IdempotencyKeyTakenError extends Error {
+  constructor() {
+    super('Idempotency key already stored for this account');
+    this.name = 'IdempotencyKeyTakenError';
+  }
+}

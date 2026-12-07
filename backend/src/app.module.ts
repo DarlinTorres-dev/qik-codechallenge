@@ -15,6 +15,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { AccountsModule } from './modules/accounts/accounts.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { LedgerModule } from './modules/ledger/ledger.module';
 import { UsersModule } from './modules/users/users.module';
 
 @Module({
@@ -50,6 +51,7 @@ import { UsersModule } from './modules/users/users.module';
     UsersModule,
     AuthModule,
     AccountsModule,
+    LedgerModule,
     HealthModule,
   ],
   providers: [AppResolver, { provide: APP_FILTER, useClass: DomainExceptionFilter }],

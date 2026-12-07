@@ -39,6 +39,27 @@ enum AccountType {
   SAVINGS
 }
 
+type BalanceSummary {
+  accountId: ID!
+
+  """
+  Current balance (= totalCredits - totalDebits). Decimal string with exactly two decimals, e.g. "1500.25". Never a float: amounts are exact.
+  """
+  balance: String!
+  currency: Currency!
+
+  """
+  Sum of every CREDIT. Decimal string with exactly two decimals, e.g. "1500.25". Never a float: amounts are exact.
+  """
+  totalCredits: String!
+
+  """
+  Sum of every DEBIT. Decimal string with exactly two decimals, e.g. "1500.25". Never a float: amounts are exact.
+  """
+  totalDebits: String!
+  transactionCount: Int!
+}
+
 input CreateAccountInput {
   currency: Currency = DOP
 
@@ -61,6 +82,19 @@ scalar DateTime
 type Mutation {
   """Opens a new account, with a zero balance, for the caller."""
   createAccount(input: CreateAccountInput!): Account!
+
+  """
+  Credits or debits one of the caller's accounts, atomically. A debit larger than the balance fails with INSUFFICIENT_FUNDS. NOT_FOUND if the account is not theirs.
+  """
+  recordTransaction(input: RecordTransactionInput!): Transaction!
+}
+
+input PaginationInput {
+  """1-based."""
+  page: Int! = 1
+
+  """Between 1 and 100."""
+  pageSize: Int! = 20
 }
 
 type Query {
@@ -77,11 +111,87 @@ type Query {
   """The caller's accounts, oldest first."""
   accounts: [Account!]!
 
+  """
+  Current balance with the total credited, the total debited and the number of entries, read from one consistent snapshot. NOT_FOUND if the account is not theirs.
+  """
+  balanceSummary(accountId: ID!): BalanceSummary!
+
   """The authenticated user, resolved from the access token."""
   me: User!
 
   """Returns "pong". Checks that the GraphQL endpoint is up."""
   ping: String!
+
+  """
+  Entries of one of the caller's accounts, newest first, with optional type and date filters. pageSize is 1-100 (default 20).
+  """
+  transactions(accountId: ID!, filter: TransactionFilterInput, pagination: PaginationInput): TransactionPage!
+}
+
+input RecordTransactionInput {
+  accountId: ID!
+
+  """
+  Must be greater than zero. Decimal string with exactly two decimals, e.g. "1500.25". Never a float: amounts are exact.
+  """
+  amount: String!
+
+  """Up to 140 characters. Trimmed."""
+  description: String
+
+  """
+  Makes the request safe to retry: 8-64 characters of A-Z a-z 0-9 . _ : -. The same key with the same content returns the original entry; with different content it is an IDEMPOTENCY_CONFLICT.
+  """
+  idempotencyKey: String
+  type: TransactionType!
+}
+
+type Transaction {
+  accountId: ID!
+
+  """
+  Always positive; the direction comes from `type`. Decimal string with exactly two decimals, e.g. "1500.25". Never a float: amounts are exact.
+  """
+  amount: String!
+
+  """
+  Account balance right after this entry. Decimal string with exactly two decimals, e.g. "1500.25". Never a float: amounts are exact.
+  """
+  balanceAfter: String!
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  idempotencyKey: String
+  type: TransactionType!
+}
+
+input TransactionFilterInput {
+  """Inclusive lower bound (ISO 8601)."""
+  from: DateTime
+
+  """
+  Inclusive upper bound (ISO 8601), to the millisecond: entries created at any moment within that millisecond are included, so a createdAt returned by the API can be reused as is.
+  """
+  to: DateTime
+  type: TransactionType
+}
+
+type TransactionPage {
+  hasNextPage: Boolean!
+
+  """Newest first."""
+  items: [Transaction!]!
+  page: Int!
+  pageSize: Int!
+
+  """Entries matching the filter, across all pages."""
+  totalCount: Int!
+}
+
+"""CREDIT adds money to the account, DEBIT takes money out."""
+enum TransactionType {
+  CREDIT
+  DEBIT
 }
 
 type User {
