@@ -17,6 +17,34 @@ import type { AppStackParamList, AuthStackParamList } from './types';
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const AppStack = createNativeStackNavigator<AppStackParamList>();
 
+/** The screens a signed-in user can reach. */
+export function SignedInNavigator() {
+  return (
+    <AppStack.Navigator>
+      <AppStack.Screen
+        component={AccountsScreen}
+        name="Accounts"
+        options={{ title: 'Mis cuentas' }}
+      />
+      <AppStack.Screen
+        component={CreateAccountScreen}
+        name="CreateAccount"
+        options={{ title: 'Nueva cuenta' }}
+      />
+      <AppStack.Screen
+        component={AccountDetailScreen}
+        name="AccountDetail"
+        options={{ title: 'Cuenta' }}
+      />
+      <AppStack.Screen
+        component={NewTransactionScreen}
+        name="NewTransaction"
+        options={{ title: 'Nueva transacción' }}
+      />
+    </AppStack.Navigator>
+  );
+}
+
 function SignedInApp({ accessToken }: { accessToken: string }) {
   const { signOut } = useAuth();
   // One client per session: the cache is thrown away with it when the user signs out.
@@ -31,28 +59,7 @@ function SignedInApp({ accessToken }: { accessToken: string }) {
   );
   return (
     <ApolloProvider client={client}>
-      <AppStack.Navigator>
-        <AppStack.Screen
-          component={AccountsScreen}
-          name="Accounts"
-          options={{ title: 'Mis cuentas' }}
-        />
-        <AppStack.Screen
-          component={CreateAccountScreen}
-          name="CreateAccount"
-          options={{ title: 'Nueva cuenta' }}
-        />
-        <AppStack.Screen
-          component={AccountDetailScreen}
-          name="AccountDetail"
-          options={{ title: 'Cuenta' }}
-        />
-        <AppStack.Screen
-          component={NewTransactionScreen}
-          name="NewTransaction"
-          options={{ title: 'Nueva transacción' }}
-        />
-      </AppStack.Navigator>
+      <SignedInNavigator />
     </ApolloProvider>
   );
 }

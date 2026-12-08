@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -79,10 +78,6 @@ export function ErrorBanner({ message }: { message: string }) {
   );
 }
 
-export function Screen({ children }: { children: ReactNode }) {
-  return <View style={styles.screen}>{children}</View>;
-}
-
 interface SegmentedControlProps<T extends string> {
   label: string;
   options: readonly { value: T; label: string }[];
@@ -134,7 +129,6 @@ const styles = StyleSheet.create({
   segmentSelected: { backgroundColor: colors.primary },
   segmentText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   segmentTextSelected: { color: colors.primaryText, fontSize: 14, fontWeight: '600' },
-  screen: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
   field: { marginBottom: spacing.md },
   label: { color: colors.text, fontSize: 14, fontWeight: '600', marginBottom: spacing.xs },
   input: {
