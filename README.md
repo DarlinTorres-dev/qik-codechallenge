@@ -1,62 +1,246 @@
 # Qik Banco Digital — Accounts & Ledger Service
 
-Servicio de cuentas y libro mayor (ledger) con API en NestJS + GraphQL y app móvil en React Native (Expo).
+Servicio para abrir cuentas, registrar **créditos y débitos de forma atómica**, consultar el historial con filtros y paginación, y obtener un resumen de balance. Incluye una API en **NestJS + GraphQL** y una app móvil en **React Native (Expo)** que la consume.
 
-> 🚧 En construcción. Este README se completará con instrucciones de ejecución, arquitectura y decisiones técnicas.
+| Capa | Tecnología |
+|---|---|
+| API | NestJS 11, TypeScript, GraphQL (code-first, Apollo Server 5), REST + Swagger solo para `auth` y `health` |
+| Datos | PostgreSQL 16 (TypeORM, migraciones), Redis 7 (caché de lectura y límites de frecuencia) |
+| Seguridad | JWT (HS256), bcrypt, guard global, límites de frecuencia por IP y por usuario |
+| Móvil | Expo SDK 58 + React Native, Apollo Client 4, React Navigation, `expo-secure-store` |
+| Pruebas | Jest 30 + Supertest (backend), jest-expo + Testing Library (móvil) |
+
+## Contenido
+
+1. [Inicio rápido](#inicio-rápido)
+2. [Requisitos](#requisitos)
+3. [Backend](#backend)
+4. [App móvil](#app-móvil)
+5. [Pruebas](#pruebas)
+6. [Arquitectura](#arquitectura)
+7. [Decisiones de diseño](#decisiones-de-diseño)
+8. [Seguridad](#seguridad)
+9. [Solución de problemas](#solución-de-problemas)
+10. [Alcance y limitaciones](#alcance-y-limitaciones)
+
+## Inicio rápido
+
+Desde cero, en tres terminales. Los comandos funcionan igual en Windows (PowerShell), macOS y Linux, salvo la copia del `.env`.
+
+```bash
+# 1. Infraestructura (PostgreSQL + Redis)
+docker compose up -d
+docker compose ps                  # ambos servicios deben aparecer como "healthy"
+
+# 2. Backend (puerto 3000)
+cd backend
+cp .env.example .env               # Windows: copy .env.example .env
+npm ci
+npm run migration:run              # crea las tablas (synchronize está desactivado)
+npm run start:dev
+
+# 3. App móvil
+cd mobile
+npm ci
+npm start                          # escanea el QR con Expo Go
+```
+
+Comprobación rápida: `http://localhost:3000/health` debe responder `{"status":"ok",...}` con `database` y `redis` en `up`. En desarrollo, la documentación interactiva está en `http://localhost:3000/docs` (Swagger, para `auth` y `health`) y `http://localhost:3000/graphql` (Apollo Sandbox, para el dominio).
 
 ## Requisitos
 
-- Node.js 22+ y npm
-- Docker Desktop (PostgreSQL y Redis corren en contenedores)
-- Expo Go en el teléfono (para la app móvil)
+- **Node.js** `^22.13` o `>=24.11` y **npm** (el proyecto usa npm, no pnpm ni yarn).
+- **Docker** con Docker Compose v2 (Docker Desktop en Windows/macOS). Solo PostgreSQL y Redis corren en contenedores; la API y la app corren en el equipo.
+- **Expo Go** en el teléfono (iOS o Android), con el teléfono y el PC en la **misma red Wi-Fi**. No hace falta Android Studio ni Xcode.
 
-## Infraestructura local
-
-```bash
-docker compose up -d     # PostgreSQL 16 + Redis 7
-docker compose ps        # ambos servicios deben aparecer como "healthy"
-```
-
-## Backend: configuración y seguridad
+## Backend
 
 ```bash
 cd backend
-cp .env.example .env     # en Windows: copy .env.example .env
+cp .env.example .env
 npm ci
-npm run migration:run    # aplica las migraciones (synchronize está desactivado)
-npm run start:dev
+npm run migration:run
+npm run start:dev          # con recarga; para producción: npm run build && npm run start:prod
 ```
 
-Todas las variables están documentadas en [backend/.env.example](backend/.env.example). La aplicación **no arranca** si falta alguna obligatoria o tiene un valor inválido, y lista todos los errores a la vez.
+Todas las variables están documentadas en [backend/.env.example](backend/.env.example). La aplicación **no arranca** si falta alguna obligatoria o tiene un valor inválido, y lista todos los errores a la vez. Los valores de ejemplo coinciden con `docker-compose.yml` y son **solo para desarrollo local**.
 
-- **`NODE_ENV` es obligatorio** (`development`, `test` o `production`); no tiene valor por defecto, para que un entorno sin configurar nunca se ejecute por error con el comportamiento de desarrollo.
-- **`JWT_SECRET` en producción debe ser aleatorio y criptográficamente seguro, con al menos 32 bytes de entropía.** La aplicación solo comprueba que tenga 32 caracteres como mínimo, lo cual **no garantiza** aleatoriedad. Genéralo con una fuente segura, nunca a mano:
+### Comandos útiles
+
+| Comando | Qué hace |
+|---|---|
+| `npm run start:dev` | API en modo desarrollo (recarga al guardar) |
+| `npm run build` / `npm run start:prod` | Compila y ejecuta `dist/` |
+| `npm run migration:run` / `migration:revert` / `migration:show` | Aplica, revierte o lista migraciones |
+| `npm run migration:generate -- src/database/migrations/Nombre` | Genera una migración a partir de las entidades |
+| `npm test` / `npm run test:cov` | Pruebas unitarias (con cobertura) |
+| `npm run test:e2e` | Pruebas e2e contra PostgreSQL y Redis reales |
+| `npm run lint` / `npm run format:check` | ESLint (reglas estrictas con tipos) y Prettier |
+
+### API
+
+**REST** (documentada en Swagger):
+
+| Método y ruta | Descripción |
+|---|---|
+| `POST /auth/register` | Crea un usuario y devuelve un token de acceso |
+| `POST /auth/login` | Intercambia correo y contraseña por un token |
+| `GET /auth/me` | Usuario autenticado |
+| `GET /health` | Estado de PostgreSQL y Redis |
+
+**GraphQL** (`POST /graphql`, cabecera `Authorization: Bearer <token>`). El esquema se genera desde el código en [backend/src/schema.gql](backend/src/schema.gql).
+
+| Operación | Descripción |
+|---|---|
+| `me` | Usuario autenticado |
+| `accounts` / `account(id)` / `accountBalance(accountId)` | Cuentas del usuario, detalle y saldo |
+| `balanceSummary(accountId)` | Saldo, total acreditado, total debitado y número de movimientos |
+| `transactions(accountId, filter, pagination)` | Movimientos, del más reciente al más antiguo. Filtros: `type`, `from`, `to` (inclusivos). Paginación: `page` y `pageSize` (1–100, por defecto 20) |
+| `createAccount(input)` | Abre una cuenta (`SAVINGS` o `CHECKING`, moneda `DOP` o `USD`) |
+| `recordTransaction(input)` | Acredita o debita una cuenta, de forma atómica. Acepta `idempotencyKey` |
+
+Ejemplo completo con `curl` (sintaxis bash; en PowerShell es más cómodo usar Swagger y Apollo Sandbox):
+
+```bash
+API=http://localhost:3000
+
+TOKEN=$(curl -s $API/auth/register -H 'Content-Type: application/json' \
+  -d '{"email":"ana@example.com","password":"correct-horse-battery","fullName":"Ana Pérez"}' \
+  | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
+
+curl -s $API/graphql -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"query":"mutation { createAccount(input:{name:\"Ahorros\",type:SAVINGS}) { id accountNumber balance } }"}'
+
+# Con el id devuelto:
+curl -s $API/graphql -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"query":"mutation { recordTransaction(input:{accountId:\"<ID>\",type:CREDIT,amount:\"1500.50\",idempotencyKey:\"deposito-0001\"}) { id balanceAfter } }"}'
+```
+
+Los montos son **cadenas decimales** (`"1500.50"`), nunca números. Errores de negocio con código estable en `extensions.code`: `INSUFFICIENT_FUNDS`, `NOT_FOUND`, `INVALID_AMOUNT`, `ACCOUNT_NOT_ACTIVE`, `BALANCE_LIMIT_EXCEEDED`, `LEDGER_BUSY`, `IDEMPOTENCY_CONFLICT`, `INVALID_DATE_RANGE`, `INVALID_PAGINATION`, `RATE_LIMITED`, `UNAUTHENTICATED`.
+
+## App móvil
+
+```bash
+cd mobile
+npm ci
+npm start        # abre Expo: escanea el QR con Expo Go
+```
+
+- **Conexión con el backend.** La app lo encuentra sola: usa la dirección LAN del PC que sirve el bundle a Expo Go (puerto 3000). En el emulador de Android usa `10.0.2.2` y en el simulador de iOS `localhost`. Para apuntar a otro servidor, define `EXPO_PUBLIC_API_URL` (ver [mobile/.env.example](mobile/.env.example)); un build de release exige `https`.
+- **Funciones.** Registro e inicio de sesión; lista de cuentas y creación; detalle con saldo y totales; movimientos con filtro por tipo y fechas (`AAAA-MM-DD`, ambos extremos inclusivos) y paginación de 20 en 20; registro de créditos y débitos, con el error *Fondos insuficientes* cuando el débito supera el saldo.
+- **Sesión.** El token JWT vive en `expo-secure-store` (Keychain / Keystore), nunca en AsyncStorage. Al abrir la app se restaura si no ha expirado; al expirar, o si el servidor responde `UNAUTHENTICATED`, se cierra la sesión y se descarta la caché de datos de ese usuario.
+- **Dinero exacto.** Los montos viajan y se muestran como cadenas decimales; la app nunca los convierte a `number`.
+- **Reintentos seguros.** Cada operación lleva una clave de idempotencia: si la conexión falla y el usuario reintenta *la misma* operación, el servidor la aplica una sola vez. Si cambia el monto o el tipo, es otra operación con otra clave. Los botones de envío ignoran un segundo toque mientras hay una petición en curso.
+- **Navegación sin datos ajenos.** Un usuario sin sesión solo ve el login. El cliente GraphQL (y su caché) se crea por sesión y se descarta al cerrarla.
+
+## Pruebas
+
+Las pruebas e2e del backend usan una base **aislada** (`qik_ledger_test`, creada por `docker/postgres/init.sql`) y la base lógica 1 de Redis, así que nunca tocan los datos de desarrollo. Necesitan la infraestructura levantada (`docker compose up -d`); aplican las migraciones por sí solas.
+
+```bash
+# Backend
+cd backend
+npm test                 # unitarias: 571
+npm run test:cov         # con cobertura
+npm run test:e2e         # e2e: 357, incluye concurrencia, caché, bloqueos y límites
+npm run lint && npm run format:check
+npx tsc --noEmit
+
+# Móvil
+cd mobile
+npm test                 # 245 pruebas
+npm run test:cov
+npm run typecheck && npm run lint && npm run format:check
+```
+
+Qué se prueba, además de lo habitual:
+
+- **Concurrencia del ledger.** Con saldo 100.00, 20 débitos simultáneos de 10.00: exactamente 10 se aplican, 10 fallan con `INSUFFICIENT_FUNDS`, el saldo final es 0 y coincide con la suma de los movimientos.
+- **Carrera de la caché.** Una lectura iniciada antes de una escritura no puede repoblar la caché con datos antiguos (con Redis real, intercalado determinista y pruebas con semillas).
+- **Autorización.** Un usuario nunca ve ni toca cuentas ajenas, tampoco a través de la caché.
+- **Idempotencia, `lock_timeout`, pool de conexiones y límites de frecuencia**, cada uno con su suite.
+- **Móvil.** Validaciones, estados de carga/error/vacío, filtros, paginación, reintentos con la misma clave de idempotencia y flujos completos de punta a punta con el navegador real.
+
+## Arquitectura
+
+```
+ App móvil (Expo)  ──GraphQL + JWT──▶  API NestJS  ──TypeORM──▶  PostgreSQL 16
+        │                                  │  ▲
+        └──────REST (login/registro)───────┘  └──ioredis──▶  Redis 7
+                                              (caché de lectura, límites de frecuencia)
+```
+
+Monolito modular. Cada módulo de negocio tiene cuatro capas con dependencias hacia adentro:
+
+```
+backend/src/
+├── modules/
+│   ├── auth/  users/  accounts/  ledger/
+│   │     ├── domain/           reglas puras (sin Nest ni TypeORM) y puertos (interfaces)
+│   │     ├── application/      casos de uso: orquestan y dependen solo de los puertos
+│   │     ├── infrastructure/   TypeORM, Redis y decoradores de caché que implementan los puertos
+│   │     └── presentation/     resolvers GraphQL, controladores REST, DTOs
+├── cache/  rate-limit/  logging/  health/  config/  database/  common/
+mobile/src/
+├── api/  auth/  domain/  hooks/  navigation/  screens/  ui/  config/
+```
+
+La regla de saldo suficiente, por ejemplo, vive en el dominio y se prueba sin base de datos. Pruebas de arquitectura (`ledger-architecture.spec.ts`) vigilan las garantías críticas: el código que decide dinero nunca lee la caché, la invalidación ocurre después del commit, la autorización no se sirve desde la caché y el ledger es solo de inserción.
+
+## Decisiones de diseño
+
+- **Dinero exacto.** Se guarda como **entero en centavos** (`BIGINT`) y viaja por la API como **cadena decimal**. Nunca `float`: `0.1 + 0.2 !== 0.3`, y GraphQL `Int` es de 32 bits. El valor `Money` del dominio usa `bigint`.
+- **Atomicidad.** Cada crédito o débito es **una transacción** de base de datos: bloquea la fila de la cuenta (`SELECT … FOR UPDATE`, filtrada por dueño), valida, inserta el movimiento y actualiza el saldo. El bloqueo serializa las operaciones sobre la misma cuenta. `CHECK (balance >= 0)` y `CHECK (amount > 0)` son una segunda barrera por si algún código fallara.
+- **`lock_timeout`.** Una operación que espera demasiado por otra sobre la misma cuenta falla con `LEDGER_BUSY` (seguro de reintentar con la misma clave de idempotencia) en vez de colgarse. El pool de conexiones y sus tiempos son configurables.
+- **Idempotencia.** `recordTransaction` acepta `idempotencyKey`; la restricción `UNIQUE (account_id, idempotency_key)` garantiza que un reintento devuelve el movimiento original sin crear otro. Reutilizar la clave con datos distintos da `IDEMPOTENCY_CONFLICT`.
+- **Libro inmutable.** Los movimientos no se editan ni se borran: un *trigger* rechaza `UPDATE` y `DELETE`. Cada movimiento guarda `balance_after`. El saldo de la cuenta es un dato denormalizado; la fuente de verdad es el ledger.
+- **Caché Redis solo de lecturas derivadas** (`balanceSummary` y lista de cuentas). El saldo **nunca** se valida contra la caché. Es *cache-aside* con TTL corto y estas garantías:
+  - **Invalidación después del commit**, nunca dentro de la transacción.
+  - **Sin repoblado con datos antiguos:** cada clave tiene un contador de versión; el lector lo lee antes de consultar la base y solo guarda su resultado si la versión no cambió (comparación y escritura atómicas en un script Lua).
+  - **Degradación:** si Redis falla o tarda, las lecturas van directo a PostgreSQL y un fallo de invalidación nunca convierte una escritura exitosa en error. Los reintentos de invalidación tienen límite, se deduplican por clave y el TTL es el último mecanismo de consistencia.
+  - La autorización (`findByIdAndOwner`) **nunca** se cachea.
+- **Paginación por offset** (`page`/`pageSize` + `totalCount`): simple y suficiente con filtros por fecha y tipo. Cursor queda como mejora.
+- **Fechas.** `to` es inclusivo; el índice `(account_id, created_at DESC, id DESC)` sirve el listado.
+- **Errores consistentes.** Los errores de negocio llevan un código estable; los inesperados se enmascaran como `Internal server error` en producción.
+- **Logs estructurados.** JSON por línea (pino) con id de petición y usuario; sin cabeceras, cuerpos ni *query strings*. Contraseñas, tokens y cabeceras de autorización se redactan siempre.
+
+## Seguridad
+
+- **Contraseñas** con bcrypt (cost 12 por defecto; mínimo 12 en producción). bcrypt solo lee los primeros 72 **bytes**, por eso el límite se valida en bytes UTF-8.
+- **JWT HS256** fijado explícitamente, con `sub` UUID y expiración (1 h por defecto). Sin *refresh tokens*.
+- **`JWT_SECRET` en producción** debe ser aleatorio y criptográficamente seguro, con al menos 32 bytes de entropía. La aplicación solo comprueba 32 caracteres como mínimo, lo cual **no garantiza** aleatoriedad. Genéralo con una fuente segura, nunca a mano:
   ```bash
   openssl rand -hex 32
   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
   ```
   El valor de ejemplo de `.env.example` se rechaza cuando `NODE_ENV=production`.
-- **Contraseñas:** se guardan con bcrypt (cost mínimo 12 en producción). bcrypt solo lee los primeros **72 bytes**, por eso el límite se valida en bytes UTF-8 y no en caracteres.
-- **Límite de intentos** en `/auth/register` y `/auth/login`, por IP: `AUTH_RATE_LIMIT` (1–100; máximo 20 en producción) y `AUTH_RATE_TTL_SECONDS` (1–3600; mínimo 30 en producción).
-- **En producción** Swagger, la introspección de GraphQL y los stack traces están desactivados, y los errores internos se devuelven como un `Internal server error` genérico (sin mensajes SQL ni detalles internos). Los errores de negocio conservan su mensaje y su código público.
+- **Autorización por propiedad.** Todas las consultas filtran por el usuario del token; ningún argumento lleva un id de usuario. Pedir una cuenta ajena devuelve `NOT_FOUND`, no `FORBIDDEN`, para no revelar qué cuentas existen. Los errores de login son genéricos (no distinguen correo desconocido de contraseña incorrecta).
+- **Límites de frecuencia.** Por **IP** en `/auth/register` y `/auth/login` (`AUTH_RATE_LIMIT`, `AUTH_RATE_TTL_SECONDS`) y por **usuario** en `createAccount` y `recordTransaction` (`USER_RATE_LIMIT`, `USER_RATE_TTL_SECONDS`), compartido entre instancias a través de Redis. Si Redis cae, siguen contando en memoria: nunca se desactivan. Los máximos y mínimos son más estrictos en producción.
+- **En producción** Swagger, la introspección de GraphQL y los stack traces están desactivados. `NODE_ENV` es obligatorio y no tiene valor por defecto, para que un entorno sin configurar nunca arranque con el comportamiento de desarrollo.
+- **Validación de entrada** estricta (`whitelist` y `forbidNonWhitelisted`), `CHECK` en la base de datos y migraciones versionadas (`synchronize: false`).
+- **Móvil.** Token en el almacén seguro del sistema, mensajes de error propios (nunca el texto del servidor) y `https` obligatorio en builds de release.
+- **HTTPS.** La API habla HTTP; en producción debe ir detrás de un proxy que termine TLS.
 
-## App móvil (Expo)
+## Solución de problemas
 
-```bash
-cd mobile
-npm ci
-npm start                # abre Expo; escanea el QR con Expo Go
-```
+| Síntoma | Causa y solución |
+|---|---|
+| `docker compose up` falla porque el puerto 5432 o 6379 está ocupado | Cambia los puertos del host: `POSTGRES_PORT=55432 REDIS_PORT=56379 docker compose up -d` (en PowerShell: ` $env:POSTGRES_PORT='55432'; $env:REDIS_PORT='56379'; docker compose up -d `) y ajusta `DB_PORT` y `REDIS_PORT` en `backend/.env` (las pruebas e2e también los leen de ese archivo). |
+| La API no arranca y lista errores de variables | Es lo esperado: falta o es inválida una variable de `backend/.env`. Compárala con `.env.example`. |
+| Las pruebas e2e fallan con `database "qik_ledger_test" does not exist` | El volumen de PostgreSQL se creó antes de que existiera `init.sql`. Recréalo (**borra los datos de desarrollo**): `docker compose down -v && docker compose up -d`. |
+| Expo Go no conecta con el backend | Teléfono y PC en la misma Wi-Fi; abre el puerto 3000 en el firewall (PowerShell como administrador: `New-NetFirewallRule -DisplayName "Qik API" -Direction Inbound -LocalPort 3000 -Protocol TCP -Action Allow`); desactiva VPN. Como alternativa, define `EXPO_PUBLIC_API_URL=http://<ip-del-pc>:3000` en `mobile/.env` y reinicia con `npm start -- --clear`. |
+| Emulador de Android | Usa `10.0.2.2` automáticamente; no hace falta configurar nada. |
+| `npm start` pregunta por actualizar Expo Go | Actualiza Expo Go en el teléfono: el SDK del proyecto es el 58. |
+| Empezar de cero | `docker compose down -v` borra los datos; luego `docker compose up -d` y `npm run migration:run`. |
 
-- **El teléfono y el PC deben estar en la misma red Wi-Fi**, con el backend corriendo (`npm run start:dev` en `backend/`) y el puerto 3000 permitido en el firewall de Windows.
-- La app **encuentra el backend sola**: usa la dirección LAN del PC que sirve el bundle a Expo Go (puerto 3000). En el emulador de Android usa `10.0.2.2` y en el simulador de iOS `localhost`. Para apuntar a otro servidor, define `EXPO_PUBLIC_API_URL` (ver [mobile/.env.example](mobile/.env.example)). Un build de release exige `https`.
-- **Sesión:** el token JWT se guarda en `expo-secure-store` (Keychain / Keystore), nunca en AsyncStorage. Al abrir la app se restaura si no ha expirado; al expirar o recibir `UNAUTHENTICATED` del servidor se cierra la sesión y se descarta la caché de datos de ese usuario.
-- **Dinero:** los montos viajan y se muestran como cadenas decimales exactas; la app nunca los convierte a `number`.
-- **Funciones:** crear cuentas, ver el detalle de una cuenta (saldo, totales y movimientos más recientes primero), filtrar movimientos por tipo y fechas (`AAAA-MM-DD`, ambos extremos inclusivos), paginar de 20 en 20 y registrar créditos y débitos. Un débito mayor que el saldo muestra *Fondos insuficientes*.
-- **Reintentos seguros:** cada operación lleva una clave de idempotencia; si la conexión falla y el usuario reintenta la misma operación, el servidor la aplica una sola vez. Si cambia el monto o el tipo, es otra operación con otra clave.
+## Alcance y limitaciones
 
-```bash
-npm test                 # pruebas (jest-expo + Testing Library)
-npm run test:cov         # con cobertura
-npm run typecheck && npm run lint && npm run format:check
-```
+Decisiones tomadas a propósito para acotar el alcance:
+
+- Una moneda por cuenta, sin conversión de divisas.
+- Solo *access token* (sin *refresh tokens*): al expirar, el usuario inicia sesión de nuevo.
+- Paginación por offset (cursor sería la mejora natural en un historial muy grande).
+- Sin tope de cuentas por usuario, sin cierre de cuentas ni roles de administrador: el dueño registra créditos y débitos sobre sus propias cuentas, como simulación de depósitos y retiros.
+- Los límites de frecuencia son de ventana fija; con Redis caído se aplican por instancia.
+- La app móvil está pensada para Expo Go en dispositivos; la versión web no está soportada (el backend no habilita CORS).
+- Sin CI/CD, despliegue ni observabilidad centralizada (fuera del alcance del reto): los logs salen por stdout.
