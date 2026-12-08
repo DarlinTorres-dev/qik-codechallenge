@@ -142,7 +142,7 @@ Las pruebas e2e del backend usan una base **aislada** (`qik_ledger_test`, creada
 # Backend
 cd backend
 npm test                 # unitarias: 571
-npm run test:cov         # con cobertura
+npm run test:cov         # cobertura de las unitarias: ver «Cobertura del backend»
 npm run test:e2e         # e2e: 357, incluye concurrencia, caché, bloqueos y límites
 npm run lint && npm run format:check
 npx tsc --noEmit
@@ -153,6 +153,18 @@ npm test                 # 321 pruebas
 npm run test:cov
 npm run typecheck && npm run lint && npm run format:check
 ```
+
+### Cobertura del backend
+
+`npm run test:cov` mide **solo las pruebas unitarias** (571 en 31 suites) y reporta **68,6 %** de sentencias (81,1 % de ramas, 56,6 % de funciones y 69,0 % de líneas). El total es más bajo que la cobertura de la lógica de negocio porque incluye capas de adaptación que se verifican contra servicios reales y no con dobles:
+
+| Capa | Cobertura unitaria | Cómo se verifica |
+|---|---|---|
+| Dominio y casos de uso de `ledger`, `accounts` y `auth` | ≈ 95–100 % | Unitarias con repositorios en memoria, sin base de datos |
+| Caché Redis, límites de frecuencia, logs y configuración | ≈ 98–100 % | Unitarias, y además e2e con Redis real |
+| Repositorios TypeORM, unidad de trabajo, resolvers GraphQL, controladores REST, entidades y filtros de errores | 0–65 % (varios archivos al 0 %) | Pruebas e2e |
+
+Las **357 pruebas e2e** (13 suites, `npm run test:e2e`) levantan la aplicación NestJS completa contra PostgreSQL y Redis reales y la ejercitan por HTTP con Supertest: consultas SQL, restricciones y migraciones, transacciones y bloqueos, resolvers, guards y mapeo de errores. Verifican la **integración entre capas**, que una prueba unitaria con dobles no puede comprobar. No están instrumentadas para cobertura, así que **no suman al porcentaje anterior** y no deben leerse como cobertura de líneas.
 
 Qué se prueba, además de lo habitual:
 
