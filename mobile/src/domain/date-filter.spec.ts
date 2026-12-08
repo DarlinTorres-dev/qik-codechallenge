@@ -1,4 +1,4 @@
-import { formatDateTime, parseDateRange } from './date-filter';
+import { formatDateTime, isFiltering, parseDateRange } from './date-filter';
 
 describe('parseDateRange', () => {
   it('returns nothing for empty inputs (no filter)', () => {
@@ -66,5 +66,15 @@ describe('formatDateTime', () => {
 
   it('returns what it was given when it is not a date', () => {
     expect(formatDateTime('not a date')).toBe('not a date');
+  });
+});
+
+describe('isFiltering', () => {
+  it('is false for no filter and true for any type or date', () => {
+    expect(isFiltering({})).toBe(false);
+    expect(isFiltering({ type: undefined, from: undefined, to: undefined })).toBe(false);
+    expect(isFiltering({ type: 'DEBIT' })).toBe(true);
+    expect(isFiltering({ from: '2026-01-01T00:00:00.000Z' })).toBe(true);
+    expect(isFiltering({ to: '2026-01-31T23:59:59.999Z' })).toBe(true);
   });
 });

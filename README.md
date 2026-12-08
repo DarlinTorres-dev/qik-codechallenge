@@ -129,8 +129,9 @@ npm start        # abre Expo: escanea el QR con Expo Go
 - **Conexión con el backend.** La app lo encuentra sola: usa la dirección LAN del PC que sirve el bundle a Expo Go (puerto 3000). En el emulador de Android usa `10.0.2.2` y en el simulador de iOS `localhost`. Para apuntar a otro servidor, define `EXPO_PUBLIC_API_URL` (ver [mobile/.env.example](mobile/.env.example)); un build de release exige `https`.
 - **Funciones.** Registro e inicio de sesión; lista de cuentas y creación; detalle con saldo y totales; movimientos con filtro por tipo y fechas (`AAAA-MM-DD`, ambos extremos inclusivos) y paginación de 20 en 20; registro de créditos y débitos, con el error *Fondos insuficientes* cuando el débito supera el saldo.
 - **Sesión.** El token JWT vive en `expo-secure-store` (Keychain / Keystore), nunca en AsyncStorage. Al abrir la app se restaura si no ha expirado; al expirar, o si el servidor responde `UNAUTHENTICATED`, se cierra la sesión y se descarta la caché de datos de ese usuario.
-- **Dinero exacto.** Los montos viajan y se muestran como cadenas decimales; la app nunca los convierte a `number`.
+- **Dinero exacto.** Los montos viajan y se muestran como cadenas decimales; la app nunca los convierte a `number`. La moneda de cada importe (`RD$` o `US$`) sale de la cuenta: mientras no se conoce, el detalle no muestra importes en lugar de suponer pesos.
 - **Reintentos seguros.** Cada operación lleva una clave de idempotencia: si la conexión falla y el usuario reintenta *la misma* operación, el servidor la aplica una sola vez. Si cambia el monto o el tipo, es otra operación con otra clave. Los botones de envío ignoran un segundo toque mientras hay una petición en curso.
+- **Diseño.** Identidad navy sobre blanco y grises claros, con tokens centralizados en `ui/theme` (ninguna pantalla define colores ni tamaños de letra sueltos), componentes genéricos en `ui/components` y estados de carga, vacío y error unificados. Los filtros de movimientos se pliegan para dar protagonismo al saldo.
 - **Navegación sin datos ajenos.** Un usuario sin sesión solo ve el login. El cliente GraphQL (y su caché) se crea por sesión y se descarta al cerrarla.
 
 ## Pruebas
@@ -148,7 +149,7 @@ npx tsc --noEmit
 
 # Móvil
 cd mobile
-npm test                 # 245 pruebas
+npm test                 # 277 pruebas
 npm run test:cov
 npm run typecheck && npm run lint && npm run format:check
 ```
@@ -182,7 +183,10 @@ backend/src/
 │   │     └── presentation/     resolvers GraphQL, controladores REST, DTOs
 ├── cache/  rate-limit/  logging/  health/  config/  database/  common/
 mobile/src/
-├── api/  auth/  domain/  hooks/  navigation/  screens/  ui/  config/
+├── api/  auth/  domain/  hooks/  navigation/  config/
+├── screens/        pantallas: orquestan datos y estado; solo definen la disposición
+├── components/     piezas de dominio reutilizables (cuenta, movimiento, filtros, marco de acceso)
+└── ui/             sistema de diseño: theme/ (colores, tipografía, espaciado) y components/ (Button, TextField…)
 ```
 
 La regla de saldo suficiente, por ejemplo, vive en el dominio y se prueba sin base de datos. Pruebas de arquitectura (`ledger-architecture.spec.ts`) vigilan las garantías críticas: el código que decide dinero nunca lee la caché, la invalidación ocurre después del commit, la autorización no se sirve desde la caché y el ledger es solo de inserción.
@@ -215,7 +219,7 @@ La regla de saldo suficiente, por ejemplo, vive en el dominio y se prueba sin ba
   ```
   El valor de ejemplo de `.env.example` se rechaza cuando `NODE_ENV=production`.
 - **Autorización por propiedad.** Todas las consultas filtran por el usuario del token; ningún argumento lleva un id de usuario. Pedir una cuenta ajena devuelve `NOT_FOUND`, no `FORBIDDEN`, para no revelar qué cuentas existen. Los errores de login son genéricos (no distinguen correo desconocido de contraseña incorrecta).
-- **Límites de frecuencia.** Por **IP** en `/auth/register` y `/auth/login` (`AUTH_RATE_LIMIT`, `AUTH_RATE_TTL_SECONDS`) y por **usuario** en `createAccount` y `recordTransaction` (`USER_RATE_LIMIT`, `USER_RATE_TTL_SECONDS`), compartido entre instancias a través de Redis. Si Redis cae, siguen contando en memoria: nunca se desactivan. Los máximos y mínimos son más estrictos en producción.
+- **Límites de frecuencia.** Por **IP** en `/auth/register` y `/auth/login` (`AUTH_RATE_LIMIT`, `AUTH_RATE_TTL_SECONDS`; contador en memoria de cada instancia) y por **usuario** en `createAccount` y `recordTransaction` (`USER_RATE_LIMIT`, `USER_RATE_TTL_SECONDS`; compartido entre instancias a través de Redis y, si Redis cae, en memoria: nunca se desactiva). Los máximos y mínimos son más estrictos en producción.
 - **En producción** Swagger, la introspección de GraphQL y los stack traces están desactivados. `NODE_ENV` es obligatorio y no tiene valor por defecto, para que un entorno sin configurar nunca arranque con el comportamiento de desarrollo.
 - **Validación de entrada** estricta (`whitelist` y `forbidNonWhitelisted`), `CHECK` en la base de datos y migraciones versionadas (`synchronize: false`).
 - **Móvil.** Token en el almacén seguro del sistema, mensajes de error propios (nunca el texto del servidor) y `https` obligatorio en builds de release.
@@ -228,7 +232,7 @@ La regla de saldo suficiente, por ejemplo, vive en el dominio y se prueba sin ba
 | `docker compose up` falla porque el puerto 5432 o 6379 está ocupado | Cambia los puertos del host: `POSTGRES_PORT=55432 REDIS_PORT=56379 docker compose up -d` (en PowerShell: ` $env:POSTGRES_PORT='55432'; $env:REDIS_PORT='56379'; docker compose up -d `) y ajusta `DB_PORT` y `REDIS_PORT` en `backend/.env` (las pruebas e2e también los leen de ese archivo). |
 | La API no arranca y lista errores de variables | Es lo esperado: falta o es inválida una variable de `backend/.env`. Compárala con `.env.example`. |
 | Las pruebas e2e fallan con `database "qik_ledger_test" does not exist` | El volumen de PostgreSQL se creó antes de que existiera `init.sql`. Recréalo (**borra los datos de desarrollo**): `docker compose down -v && docker compose up -d`. |
-| Expo Go no conecta con el backend | Teléfono y PC en la misma Wi-Fi; abre el puerto 3000 en el firewall (PowerShell como administrador: `New-NetFirewallRule -DisplayName "Qik API" -Direction Inbound -LocalPort 3000 -Protocol TCP -Action Allow`); desactiva VPN. Como alternativa, define `EXPO_PUBLIC_API_URL=http://<ip-del-pc>:3000` en `mobile/.env` y reinicia con `npm start -- --clear`. |
+| Expo Go no conecta con el backend | Teléfono y PC en la misma Wi-Fi; abre el puerto 3000 en el firewall (PowerShell como administrador: `New-NetFirewallRule -DisplayName "Qik API" -Direction Inbound -LocalPort 3000 -Protocol TCP -Action Allow`); desactiva VPN. Si el PC tiene adaptadores virtuales (Hamachi, ZeroTier, Radmin), Expo puede anunciar la IP equivocada: fija la correcta con `REACT_NATIVE_PACKAGER_HOSTNAME=<ip-del-pc>` antes de `npm start`. Como alternativa, define `EXPO_PUBLIC_API_URL=http://<ip-del-pc>:3000` en `mobile/.env` y reinicia con `npm start -- --clear`. |
 | Emulador de Android | Usa `10.0.2.2` automáticamente; no hace falta configurar nada. |
 | `npm start` pregunta por actualizar Expo Go | Actualiza Expo Go en el teléfono: el SDK del proyecto es el 58. |
 | Empezar de cero | `docker compose down -v` borra los datos; luego `docker compose up -d` y `npm run migration:run`. |
@@ -241,6 +245,7 @@ Decisiones tomadas a propósito para acotar el alcance:
 - Solo *access token* (sin *refresh tokens*): al expirar, el usuario inicia sesión de nuevo.
 - Paginación por offset (cursor sería la mejora natural en un historial muy grande).
 - Sin tope de cuentas por usuario, sin cierre de cuentas ni roles de administrador: el dueño registra créditos y débitos sobre sus propias cuentas, como simulación de depósitos y retiros.
-- Los límites de frecuencia son de ventana fija; con Redis caído se aplican por instancia.
+- Los límites de frecuencia son de ventana fija; con Redis caído se aplican por instancia. El límite por IP de `/auth` es siempre por instancia y usa `req.ip`: detrás de un proxy hay que configurar `trust proxy`.
+- Las lecturas GraphQL no tienen límite de frecuencia ni de complejidad o profundidad de consulta.
 - La app móvil está pensada para Expo Go en dispositivos; la versión web no está soportada (el backend no habilita CORS).
 - Sin CI/CD, despliegue ni observabilidad centralizada (fuera del alcance del reto): los logs salen por stdout.

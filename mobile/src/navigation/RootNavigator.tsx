@@ -1,7 +1,7 @@
 import { ApolloProvider } from '@apollo/client/react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useMemo } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { createApolloClient } from '../api/apollo-client';
 import { useAuth } from '../auth/AuthContext';
 import { GRAPHQL_URL } from '../config';
@@ -11,7 +11,9 @@ import { CreateAccountScreen } from '../screens/CreateAccountScreen';
 import { NewTransactionScreen } from '../screens/NewTransactionScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { RegisterScreen } from '../screens/RegisterScreen';
+import { LoadingState } from '../ui/components';
 import { colors } from '../ui/theme';
+import { signedInScreenOptions } from './screen-options';
 import type { AppStackParamList, AuthStackParamList } from './types';
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -20,7 +22,7 @@ const AppStack = createNativeStackNavigator<AppStackParamList>();
 /** The screens a signed-in user can reach. */
 export function SignedInNavigator() {
   return (
-    <AppStack.Navigator>
+    <AppStack.Navigator screenOptions={signedInScreenOptions}>
       <AppStack.Screen
         component={AccountsScreen}
         name="Accounts"
@@ -70,15 +72,8 @@ export function RootNavigator() {
 
   if (status === 'loading') {
     return (
-      <View
-        style={{
-          alignItems: 'center',
-          backgroundColor: colors.background,
-          flex: 1,
-          justifyContent: 'center',
-        }}
-      >
-        <ActivityIndicator accessibilityLabel="Cargando" color={colors.primary} />
+      <View style={styles.loading}>
+        <LoadingState label="Cargando" onBrand />
       </View>
     );
   }
@@ -92,3 +87,12 @@ export function RootNavigator() {
     </AuthStack.Navigator>
   );
 }
+
+const styles = StyleSheet.create({
+  loading: {
+    alignItems: 'center',
+    backgroundColor: colors.brand,
+    flex: 1,
+    justifyContent: 'center',
+  },
+});

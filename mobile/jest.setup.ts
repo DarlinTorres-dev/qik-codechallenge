@@ -16,6 +16,12 @@ jest.mock('expo-secure-store', () => ({
   }),
 }));
 
+/** Screens read the device's safe-area insets; in tests there is no device, so they are all zero. */
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual<{ default: object }>('react-native-safe-area-context/jest/mock').default,
+);
+
 beforeEach(() => {
   mockMemory.clear();
 });

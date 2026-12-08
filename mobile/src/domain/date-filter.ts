@@ -1,3 +1,5 @@
+import type { TransactionFilter } from './types';
+
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export interface DateRangeResult {
@@ -57,4 +59,9 @@ export function formatDateTime(iso: string): string {
     return iso;
   }
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Whether the list is being narrowed by a type or a date range. */
+export function isFiltering(filter: TransactionFilter): boolean {
+  return filter.type !== undefined || filter.from !== undefined || filter.to !== undefined;
 }

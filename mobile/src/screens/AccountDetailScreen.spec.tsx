@@ -99,6 +99,11 @@ async function mount(transactions: Handler, detail?: Handler) {
   return server;
 }
 
+/** The filter form is collapsed until the user asks for it. */
+async function openFilters() {
+  await fireEvent.press(screen.getByRole('button', { name: 'Filtros' }));
+}
+
 beforeEach(() => {
   mockFocusCallbacks.length = 0;
   navigation.navigate.mockClear();
@@ -264,7 +269,102 @@ describe('AccountDetailScreen: transactions', () => {
   });
 });
 
+describe('AccountDetailScreen: USD accounts', () => {
+  const usdAccount = { ...account, currency: 'USD' };
+  const usdSummary = { ...summary, currency: 'USD' };
+
+  it('shows every amount in US$, never in RD$, even when the movements arrive before the account', async () => {
+    const accountReply = deferred<{ data: unknown }>();
+    const server = await mount(
+      () => page([entry('t1', 'CREDIT', '10'), entry('t2', 'DEBIT', '5', { balanceAfter: '5' })]),
+      () => accountReply.promise,
+    );
+
+    // The movements are already here; the account (which knows the currency) is not.
+    await screen.findByLabelText('Cargando cuenta');
+    await waitFor(() => expect(server.callsOf('Transactions')).toHaveLength(1));
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0)); // let the movements land
+    });
+    expect(screen.queryByText(/RD\$/)).toBeNull();
+
+    await act(async () => {
+      accountReply.resolve({ data: { account: usdAccount, balanceSummary: usdSummary } });
+    });
+
+    expect(await screen.findByText('US$ 1,500.50')).toBeTruthy();
+    expect(screen.getByText('+ US$ 10.00')).toBeTruthy();
+    expect(screen.getByText('− US$ 5.00')).toBeTruthy();
+    expect(screen.getByText('Saldo US$ 5.00')).toBeTruthy();
+    expect(screen.queryByText(/RD\$/)).toBeNull();
+  });
+
+  it('never labels the movements of a USD account as RD$ when the account fails to load', async () => {
+    await mount(
+      () => page([entry('t1', 'CREDIT', '10')]),
+      () => graphQlFailure('NOT_FOUND'),
+    );
+
+    expect(await screen.findByText('No se encontró la cuenta.')).toBeTruthy();
+    expect(screen.queryByText(/RD\$/)).toBeNull();
+    expect(screen.queryByText('+ RD$ 10.00')).toBeNull();
+  });
+
+  it('opens the new transaction form with USD', async () => {
+    await mount(
+      () => page([]),
+      () => ({ data: { account: usdAccount, balanceSummary: usdSummary } }),
+    );
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Nueva transacción' }));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('NewTransaction', {
+      accountId: 'a1',
+      accountName: 'Cuenta principal',
+      currency: 'USD',
+    });
+  });
+});
+
 describe('AccountDetailScreen: filters', () => {
+  it('keeps the filter form collapsed until asked, and keeps what was typed when it is collapsed again', async () => {
+    await mount(() => page([]));
+    await screen.findByText('Esta cuenta aún no tiene movimientos.');
+    expect(screen.queryByLabelText('Desde')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Filtros' })).toHaveProp('accessibilityState', {
+      expanded: false,
+    });
+
+    await openFilters();
+    await fireEvent.changeText(screen.getByLabelText('Desde'), '2026-01-01');
+    expect(screen.getByRole('button', { name: 'Filtros' })).toHaveProp('accessibilityState', {
+      expanded: true,
+    });
+
+    await openFilters(); // collapse
+    expect(screen.queryByLabelText('Desde')).toBeNull();
+    await openFilters(); // expand again
+    expect(screen.getByLabelText('Desde').props.value).toBe('2026-01-01');
+  });
+
+  it('tells assistive technology when filters are active', async () => {
+    await mount(() => page([]));
+    await screen.findByText('Esta cuenta aún no tiene movimientos.');
+    expect(
+      screen.getByRole('button', { name: 'Filtros' }).props.accessibilityValue?.text,
+    ).toBeUndefined();
+
+    await openFilters();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Débitos' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Aplicar filtros' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Filtros' }).props.accessibilityValue).toEqual({
+        text: 'activos',
+      }),
+    );
+  });
+
   it('filters by type and says the list is filtered', async () => {
     const server = await mount((variables) => {
       const filter = variables.filter as { type?: string };
@@ -274,6 +374,7 @@ describe('AccountDetailScreen: filters', () => {
     });
     await screen.findByText('− RD$ 5.00');
 
+    await openFilters();
     await fireEvent.press(screen.getByRole('radio', { name: 'Créditos' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Aplicar filtros' }));
 
@@ -289,6 +390,7 @@ describe('AccountDetailScreen: filters', () => {
     const server = await mount(() => page([]));
     await screen.findByText('Esta cuenta aún no tiene movimientos.');
 
+    await openFilters();
     await fireEvent.press(screen.getByRole('radio', { name: 'Débitos' }));
     await fireEvent.changeText(screen.getByLabelText('Desde'), '2026-01-01');
 
@@ -299,6 +401,7 @@ describe('AccountDetailScreen: filters', () => {
     const server = await mount(() => page([]));
     await screen.findByText('Esta cuenta aún no tiene movimientos.');
 
+    await openFilters();
     await fireEvent.changeText(screen.getByLabelText('Desde'), '2026-03-01');
     await fireEvent.changeText(screen.getByLabelText('Hasta'), '2026-03-31');
     await fireEvent.press(screen.getByRole('button', { name: 'Aplicar filtros' }));
@@ -313,6 +416,7 @@ describe('AccountDetailScreen: filters', () => {
     const server = await mount(() => page([]));
     await screen.findByText('Esta cuenta aún no tiene movimientos.');
 
+    await openFilters();
     await fireEvent.changeText(screen.getByLabelText('Desde'), '2026-02-31');
     await fireEvent.changeText(screen.getByLabelText('Hasta'), 'mañana');
     await fireEvent.press(screen.getByRole('button', { name: 'Aplicar filtros' }));
@@ -326,6 +430,7 @@ describe('AccountDetailScreen: filters', () => {
     const server = await mount(() => page([]));
     await screen.findByText('Esta cuenta aún no tiene movimientos.');
 
+    await openFilters();
     await fireEvent.changeText(screen.getByLabelText('Desde'), '2026-05-10');
     await fireEvent.changeText(screen.getByLabelText('Hasta'), '2026-05-01');
     await fireEvent.press(screen.getByRole('button', { name: 'Aplicar filtros' }));
@@ -341,6 +446,7 @@ describe('AccountDetailScreen: filters', () => {
     });
     await screen.findByText('+ RD$ 10.00');
 
+    await openFilters();
     await fireEvent.press(screen.getByRole('radio', { name: 'Débitos' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Aplicar filtros' }));
     expect(await screen.findByText('No hay movimientos con estos filtros.')).toBeTruthy();
@@ -365,6 +471,7 @@ describe('AccountDetailScreen: filters', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Cargar más' }));
     await screen.findByText('+ RD$ 20.00');
 
+    await openFilters();
     await fireEvent.press(screen.getByRole('radio', { name: 'Débitos' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Aplicar filtros' }));
 
@@ -387,6 +494,7 @@ describe('AccountDetailScreen: filters', () => {
     });
     await screen.findByText('Cuenta principal');
 
+    await openFilters();
     await fireEvent.press(screen.getByRole('radio', { name: 'Débitos' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Aplicar filtros' }));
     expect(await screen.findByText('− RD$ 7.00')).toBeTruthy();

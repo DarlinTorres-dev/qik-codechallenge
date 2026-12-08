@@ -2,55 +2,28 @@ import { useQuery } from '@apollo/client/react';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage } from '../api/errors';
 import { ACCOUNT_DETAIL_QUERY } from '../api/operations';
-import { formatDateTime, parseDateRange } from '../domain/date-filter';
-import { formatMoney } from '../domain/money';
-import type { Currency, Transaction, TransactionFilter, TransactionType } from '../domain/types';
+import { AccountHero } from '../components/AccountHero';
+import { TransactionFilters } from '../components/TransactionFilters';
+import { TransactionListItem } from '../components/TransactionListItem';
+import { isFiltering } from '../domain/date-filter';
+import type { TransactionFilter } from '../domain/types';
 import { useTransactions } from '../hooks/useTransactions';
 import type { AppStackParamList } from '../navigation/types';
-import { Button, ErrorBanner, SegmentedControl, TextField } from '../ui/components';
+import { Button, EmptyState, ErrorState, LoadingState, Typography } from '../ui/components';
 import { colors, spacing } from '../ui/theme';
-
-const TYPE_FILTERS = [
-  { value: 'ALL', label: 'Todos' },
-  { value: 'CREDIT', label: 'Créditos' },
-  { value: 'DEBIT', label: 'Débitos' },
-] as const;
-type TypeFilter = (typeof TYPE_FILTERS)[number]['value'];
-
-function TransactionRow({ entry, currency }: { entry: Transaction; currency: Currency }) {
-  const credit = entry.type === 'CREDIT';
-  return (
-    <View accessible style={styles.row}>
-      <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{credit ? 'Crédito' : 'Débito'}</Text>
-        {entry.description ? <Text style={styles.rowNote}>{entry.description}</Text> : null}
-        <Text style={styles.rowMeta}>{formatDateTime(entry.createdAt)}</Text>
-      </View>
-      <View style={styles.rowAmounts}>
-        <Text style={[styles.rowAmount, credit ? styles.credit : styles.debit]}>
-          {credit ? '+' : '−'} {formatMoney(entry.amount, currency)}
-        </Text>
-        <Text style={styles.rowMeta}>Saldo {formatMoney(entry.balanceAfter, currency)}</Text>
-      </View>
-    </View>
-  );
-}
 
 export function AccountDetailScreen({
   navigation,
   route,
 }: NativeStackScreenProps<AppStackParamList, 'AccountDetail'>) {
   const { accountId } = route.params;
+  const { bottom } = useSafeAreaInsets();
   const detail = useQuery(ACCOUNT_DETAIL_QUERY, { variables: { id: accountId } });
 
-  // Filters: what is being typed, and what is applied (only "Aplicar" changes the list).
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
-  const [fromText, setFromText] = useState('');
-  const [toText, setToText] = useState('');
-  const [errors, setErrors] = useState<{ from?: string; to?: string }>({});
   const [applied, setApplied] = useState<TransactionFilter>({});
   const transactions = useTransactions(accountId, applied);
 
@@ -72,127 +45,42 @@ export function AccountDetailScreen({
     }, []),
   );
 
-  const apply = () => {
-    const range = parseDateRange(fromText, toText);
-    setErrors(range.errors);
-    if (range.errors.from || range.errors.to) {
-      return;
-    }
-    setApplied({
-      type: typeFilter === 'ALL' ? undefined : (typeFilter as TransactionType),
-      from: range.from,
-      to: range.to,
-    });
-  };
-
-  const clear = () => {
-    setTypeFilter('ALL');
-    setFromText('');
-    setToText('');
-    setErrors({});
-    setApplied({});
-  };
-
   const account = detail.data?.account;
   const summary = detail.data?.balanceSummary;
-  const currency = account?.currency ?? 'DOP';
-  const filtering =
-    applied.type !== undefined || applied.from !== undefined || applied.to !== undefined;
+  // Money is only shown once the account says what currency it is in: guessing one would label
+  // the movements of a USD account as pesos.
+  const currency = account?.currency;
+  const filtering = isFiltering(applied);
 
   const header = (
     <View>
       {detail.error && !account ? (
-        <View>
-          <ErrorBanner message={errorMessage(detail.error)} />
-          <Button onPress={() => void detail.refetch()} title="Reintentar" />
+        <View style={styles.padded}>
+          <ErrorState message={errorMessage(detail.error)} onRetry={() => void detail.refetch()} />
         </View>
       ) : account && summary ? (
-        <View style={styles.card}>
-          <Text style={styles.accountName}>{account.name}</Text>
-          <Text style={styles.rowMeta}>
-            {account.type === 'SAVINGS' ? 'Ahorros' : 'Corriente'} · {account.accountNumber}
-          </Text>
-          <Text style={styles.balanceLabel}>Saldo actual</Text>
-          <Text style={styles.balance}>{formatMoney(summary.balance, summary.currency)}</Text>
-          <View style={styles.totals}>
-            <View>
-              <Text style={styles.rowMeta}>Total acreditado</Text>
-              <Text style={[styles.total, styles.credit]}>
-                {formatMoney(summary.totalCredits, summary.currency)}
-              </Text>
-            </View>
-            <View>
-              <Text style={styles.rowMeta}>Total debitado</Text>
-              <Text style={[styles.total, styles.debit]}>
-                {formatMoney(summary.totalDebits, summary.currency)}
-              </Text>
-            </View>
-            <View>
-              <Text style={styles.rowMeta}>Movimientos</Text>
-              <Text style={styles.total}>{summary.transactionCount}</Text>
-            </View>
-          </View>
-          <Button
-            onPress={() =>
-              navigation.navigate('NewTransaction', {
-                accountId,
-                accountName: account.name,
-                currency: account.currency,
-              })
-            }
-            title="Nueva transacción"
-          />
-        </View>
+        <AccountHero
+          account={account}
+          onNewTransaction={() =>
+            navigation.navigate('NewTransaction', {
+              accountId,
+              accountName: account.name,
+              currency: account.currency,
+            })
+          }
+          summary={summary}
+        />
       ) : (
-        <ActivityIndicator accessibilityLabel="Cargando cuenta" color={colors.primary} />
+        <LoadingState label="Cargando cuenta" />
       )}
 
-      <Text style={styles.sectionTitle}>Movimientos</Text>
-      <SegmentedControl
-        label="Tipo"
-        onChange={setTypeFilter}
-        options={TYPE_FILTERS}
-        value={typeFilter}
-      />
-      <View style={styles.dates}>
-        <View style={styles.dateField}>
-          <TextField
-            autoCorrect={false}
-            error={errors.from}
-            keyboardType="numbers-and-punctuation"
-            label="Desde"
-            maxLength={10}
-            onChangeText={setFromText}
-            placeholder="AAAA-MM-DD"
-            value={fromText}
-          />
-        </View>
-        <View style={styles.dateField}>
-          <TextField
-            autoCorrect={false}
-            error={errors.to}
-            keyboardType="numbers-and-punctuation"
-            label="Hasta"
-            maxLength={10}
-            onChangeText={setToText}
-            placeholder="AAAA-MM-DD"
-            value={toText}
-          />
-        </View>
-      </View>
-      <View style={styles.filterButtons}>
-        <View style={styles.flex}>
-          <Button onPress={apply} title="Aplicar filtros" />
-        </View>
-        <View style={styles.flex}>
-          <Button onPress={clear} title="Limpiar" variant="link" />
-        </View>
-      </View>
-      {transactions.status !== 'error' || transactions.items.length > 0 ? (
-        <Text style={styles.rowMeta}>
-          {transactions.totalCount} {transactions.totalCount === 1 ? 'movimiento' : 'movimientos'}
-          {filtering ? ' con estos filtros' : ''}
-        </Text>
+      <TransactionFilters applied={applied} onApply={setApplied} title="Movimientos" />
+      {currency && (transactions.status !== 'error' || transactions.items.length > 0) ? (
+        <Typography style={styles.count} tone="secondary" variant="caption">
+          {`${transactions.totalCount} ${transactions.totalCount === 1 ? 'movimiento' : 'movimientos'}${
+            filtering ? ' con estos filtros' : ''
+          }`}
+        </Typography>
       ) : null}
     </View>
   );
@@ -200,38 +88,39 @@ export function AccountDetailScreen({
   const footer = (
     <View style={styles.footer}>
       {transactions.status === 'loading' || transactions.status === 'loadingMore' ? (
-        <ActivityIndicator accessibilityLabel="Cargando movimientos" color={colors.primary} />
+        <LoadingState label="Cargando movimientos" />
       ) : transactions.status === 'error' ? (
-        <View>
-          <ErrorBanner message="No se pudieron cargar los movimientos." />
-          <Button
-            onPress={transactions.failedLoadingMore ? transactions.loadMore : transactions.reload}
-            title="Reintentar"
-          />
-        </View>
+        <ErrorState
+          message="No se pudieron cargar los movimientos."
+          onRetry={transactions.failedLoadingMore ? transactions.loadMore : transactions.reload}
+        />
       ) : transactions.hasNextPage ? (
-        <Button onPress={transactions.loadMore} title="Cargar más" variant="link" />
+        <Button onPress={transactions.loadMore} title="Cargar más" variant="ghost" />
       ) : null}
     </View>
   );
 
   return (
     <FlatList
-      contentContainerStyle={styles.content}
-      data={transactions.items}
+      contentContainerStyle={{ paddingBottom: spacing.lg + bottom }}
+      data={currency ? transactions.items : []}
       keyExtractor={(entry) => entry.id}
       ListEmptyComponent={
-        transactions.status === 'idle' ? (
-          <Text style={styles.empty}>
-            {filtering
-              ? 'No hay movimientos con estos filtros.'
-              : 'Esta cuenta aún no tiene movimientos.'}
-          </Text>
+        currency && transactions.status === 'idle' ? (
+          <EmptyState
+            message={
+              filtering
+                ? 'No hay movimientos con estos filtros.'
+                : 'Esta cuenta aún no tiene movimientos.'
+            }
+          />
         ) : undefined
       }
-      ListFooterComponent={footer}
+      ListFooterComponent={currency ? footer : undefined}
       ListHeaderComponent={header}
-      renderItem={({ item }) => <TransactionRow currency={currency} entry={item} />}
+      renderItem={({ item }) =>
+        currency ? <TransactionListItem currency={currency} entry={item} /> : null
+      }
       style={styles.list}
     />
   );
@@ -239,45 +128,7 @@ export function AccountDetailScreen({
 
 const styles = StyleSheet.create({
   list: { backgroundColor: colors.background },
-  content: { padding: spacing.md },
-  flex: { flex: 1 },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 8,
-    marginBottom: spacing.md,
-    padding: spacing.md,
-  },
-  accountName: { color: colors.text, fontSize: 20, fontWeight: '700' },
-  balanceLabel: { color: colors.muted, fontSize: 13, marginTop: spacing.md },
-  balance: { color: colors.text, fontSize: 30, fontWeight: '700', marginBottom: spacing.md },
-  totals: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.md },
-  total: { color: colors.text, fontSize: 15, fontWeight: '700', marginTop: spacing.xs },
-  sectionTitle: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '700',
-    marginBottom: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  dates: { flexDirection: 'row', gap: spacing.sm },
-  dateField: { flex: 1 },
-  filterButtons: { alignItems: 'center', flexDirection: 'row', marginBottom: spacing.sm },
-  row: {
-    backgroundColor: colors.surface,
-    borderRadius: 8,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: spacing.sm,
-    padding: spacing.md,
-  },
-  rowText: { flexShrink: 1, paddingRight: spacing.sm },
-  rowAmounts: { alignItems: 'flex-end' },
-  rowTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
-  rowNote: { color: colors.text, fontSize: 14, marginTop: spacing.xs },
-  rowMeta: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
-  rowAmount: { fontSize: 16, fontWeight: '700' },
-  credit: { color: '#1B7F3B' },
-  debit: { color: colors.danger },
-  empty: { color: colors.muted, marginTop: spacing.lg, textAlign: 'center' },
-  footer: { marginTop: spacing.md, minHeight: 24 },
+  padded: { padding: spacing.md },
+  count: { paddingHorizontal: spacing.md },
+  footer: { padding: spacing.md },
 });
