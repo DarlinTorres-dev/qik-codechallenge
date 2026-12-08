@@ -149,7 +149,7 @@ npx tsc --noEmit
 
 # Móvil
 cd mobile
-npm test                 # 277 pruebas
+npm test                 # 321 pruebas
 npm run test:cov
 npm run typecheck && npm run lint && npm run format:check
 ```
