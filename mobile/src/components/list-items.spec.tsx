@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import type { Account, Transaction } from '../domain/types';
 import { AccountListItem } from './AccountListItem';
 import { TransactionListItem } from './TransactionListItem';
@@ -49,6 +50,89 @@ describe('AccountListItem (USD)', () => {
     expect(screen.queryByText(/RD\$/)).toBeNull();
   });
 });
+
+describe('AccountListItem: balances around digit-count boundaries', () => {
+  // 9 -> 99 -> 100 -> 999 -> 1000 change the number of digits (and the thousands separator).
+  const BALANCES = [
+    ['9', '9.00'],
+    ['9.5', '9.50'],
+    ['99', '99.00'],
+    ['99.99', '99.99'],
+    ['100', '100.00'],
+    ['100.5', '100.50'],
+    ['999', '999.00'],
+    ['999.99', '999.99'],
+    ['1000', '1,000.00'],
+    ['1000.01', '1,000.01'],
+    ['12345.67', '12,345.67'],
+  ] as const;
+
+  it.each(
+    BALANCES.flatMap(
+      ([balance, shown]) =>
+        [
+          ['USD', 'US$', balance, shown],
+          ['DOP', 'RD$', balance, shown],
+        ] as const,
+    ),
+  )(
+    '%s %s: balance %s is shown as %s, complete and never truncated',
+    async (currency, symbol, balance, shown) => {
+      await render(
+        <AccountListItem account={{ ...account, currency, balance }} onPress={jest.fn()} />,
+      );
+
+      const amount = screen.getByText(`${symbol} ${shown}`);
+      expect(amount).toBeTruthy();
+      // The figure must never be cut by code: no line limit, no ellipsis.
+      expect(amount.props.numberOfLines).toBeUndefined();
+      expect(amount.props.ellipsizeMode).toBeUndefined();
+    },
+  );
+
+  // Regression: on Android the native text view re-lays the text out at draw time. When the
+  // balance was a shrink-to-fit box between the name and the chevron, a fraction of a pixel of
+  // difference made it wrap at the space and the one-line box clipped the figures away
+  // ("US$ 100.00" showed nothing; "US$ 99.00" happened to fit). The balance must span the card.
+  it.each(
+    BALANCES.flatMap(
+      ([balance, shown]) =>
+        [
+          ['USD', 'US$', balance, shown],
+          ['DOP', 'RD$', balance, shown],
+        ] as const,
+    ),
+  )(
+    '%s %s: balance %s gets the full card width, never squeezed into a row',
+    async (currency, symbol, balance, shown) => {
+      await render(
+        <AccountListItem account={{ ...account, currency, balance }} onPress={jest.fn()} />,
+      );
+
+      const amount = screen.getByText(`${symbol} ${shown}`);
+      const box = nearestHostView(amount);
+      // A direct child of the card itself...
+      expect(box).toBe(screen.getByRole('button'));
+      // ...which lays its children out in a column and stretches them to its full width...
+      const card = StyleSheet.flatten(box?.props.style);
+      expect(card.flexDirection ?? 'column').toBe('column');
+      expect(card.alignItems ?? 'stretch').toBe('stretch');
+      // ...and the amount does not opt out of that stretch.
+      expect(StyleSheet.flatten(amount.props.style).alignSelf ?? 'auto').toBe('auto');
+    },
+  );
+});
+
+/** The closest native View above an element (skipping composite components like Typography). */
+type Element = ReturnType<typeof screen.getByText>;
+
+function nearestHostView(element: Element): Element | null {
+  let node = element.parent;
+  while (node && node.type !== 'View') {
+    node = node.parent;
+  }
+  return node;
+}
 
 describe('TransactionListItem', () => {
   it('shows a credit with a plus sign, its note and the balance after it', async () => {
