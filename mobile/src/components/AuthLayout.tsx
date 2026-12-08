@@ -3,7 +3,6 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Typography } from '../ui/components';
 import { colors, radii, spacing } from '../ui/theme';
-import { BrandMark } from './BrandMark';
 
 interface AuthLayoutProps {
   title: string;
@@ -26,7 +25,6 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
         overScrollMode="never"
       >
         <View style={[styles.masthead, { paddingTop: top + spacing.xl }]}>
-          <BrandMark />
           <Typography style={styles.title} tone="onBrand" variant="display">
             {title}
           </Typography>
@@ -42,7 +40,7 @@ const styles = StyleSheet.create({
   root: { backgroundColor: colors.brand, flex: 1 },
   scroll: { flexGrow: 1 },
   masthead: { paddingBottom: spacing.xl, paddingHorizontal: spacing.lg },
-  title: { marginBottom: spacing.xs, marginTop: spacing.lg },
+  title: { marginBottom: spacing.xs },
   sheet: {
     backgroundColor: colors.background,
     borderTopLeftRadius: radii.xl,
