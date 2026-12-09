@@ -1,4 +1,4 @@
--- Executed by the postgres image only when the data volume is created for the first time.
--- The main database (POSTGRES_DB) is created by the image itself; here we add an
--- isolated database for the e2e test suite so tests never touch development data.
+-- La imagen de postgres lo ejecuta solo cuando el volumen de datos se crea por primera vez.
+-- La base de datos principal (POSTGRES_DB) la crea la propia imagen; aquí se añade una base
+-- aislada para las pruebas e2e, de modo que las pruebas nunca toquen los datos de desarrollo.
 CREATE DATABASE qik_ledger_test;

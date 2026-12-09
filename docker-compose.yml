@@ -1,5 +1,5 @@
-# Local infrastructure for the Accounts & Ledger Service.
-# Only stateful dependencies run here; the API and the mobile app run on the host.
+# Infraestructura local del servicio de Cuentas y Ledger (Accounts & Ledger Service).
+# Aquí solo corren las dependencias con estado; la API y la app móvil corren en el equipo.
 name: qik-ledger
 
 services:
@@ -15,7 +15,7 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      # Runs only on first initialization of the volume: creates the test database.
+      # Solo se ejecuta la primera vez que se inicializa el volumen: crea la base de datos de pruebas.
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -27,7 +27,7 @@ services:
     image: redis:7-alpine
     container_name: qik-ledger-redis
     restart: unless-stopped
-    # Pure cache: no persistence needed, bounded memory with LRU eviction.
+    # Solo caché: no necesita persistencia, memoria acotada con expulsión LRU.
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
       - "${REDIS_PORT:-6379}:6379"
