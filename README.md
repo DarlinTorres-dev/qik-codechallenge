@@ -126,13 +126,56 @@ npm ci
 npm start        # abre Expo: escanea el QR con Expo Go
 ```
 
-- **Conexión con el backend.** La app lo encuentra sola: usa la dirección LAN del PC que sirve el bundle a Expo Go (puerto 3000). En el emulador de Android usa `10.0.2.2` y en el simulador de iOS `localhost`. Para apuntar a otro servidor, define `EXPO_PUBLIC_API_URL` (ver [mobile/.env.example](mobile/.env.example)); un build de release exige `https`.
+- **Conexión con el backend.** La app lo encuentra sola: usa la dirección LAN del PC que sirve el bundle a Expo Go (puerto 3000). Si no hay host de Expo disponible, usa `10.0.2.2` en Android y `localhost` en iOS. Para ejecutarla en un emulador de Android, ver [Ejecución en Android Emulator](#ejecución-en-android-emulator-windows). Para apuntar a otro servidor, define `EXPO_PUBLIC_API_URL` (ver [mobile/.env.example](mobile/.env.example)); un build de release exige `https`.
 - **Funciones.** Registro e inicio de sesión; lista de cuentas y creación; detalle con saldo y totales; movimientos con filtro por tipo y fechas (`AAAA-MM-DD`, ambos extremos inclusivos) y paginación de 20 en 20; registro de créditos y débitos, con el error *Fondos insuficientes* cuando el débito supera el saldo.
 - **Sesión.** El token JWT vive en `expo-secure-store` (Keychain / Keystore), nunca en AsyncStorage. Al abrir la app se restaura si no ha expirado; al expirar, o si el servidor responde `UNAUTHENTICATED`, se cierra la sesión y se descarta la caché de datos de ese usuario.
 - **Dinero exacto.** Los montos viajan y se muestran como cadenas decimales; la app nunca los convierte a `number`. La moneda de cada importe (`RD$` o `US$`) sale de la cuenta: mientras no se conoce, el detalle no muestra importes en lugar de suponer pesos.
 - **Reintentos seguros.** Cada operación lleva una clave de idempotencia: si la conexión falla y el usuario reintenta *la misma* operación, el servidor la aplica una sola vez. Si cambia el monto o el tipo, es otra operación con otra clave. Los botones de envío ignoran un segundo toque mientras hay una petición en curso.
 - **Diseño.** Identidad navy sobre blanco y grises claros, con tokens centralizados en `ui/theme` (ninguna pantalla define colores ni tamaños de letra sueltos), componentes genéricos en `ui/components` y estados de carga, vacío y error unificados. Los filtros de movimientos se pliegan para dar protagonismo al saldo.
 - **Navegación sin datos ajenos.** Un usuario sin sesión solo ve el login. El cliente GraphQL (y su caché) se crea por sesión y se descarta al cerrarla.
+
+### Ejecución en Android Emulator (Windows)
+
+Alternativa al teléfono físico: el mismo flujo con Expo Go, dentro de un emulador de Android. No sustituye al método anterior ni cambia el código o la configuración del proyecto (no hace falta `expo prebuild` ni instalar un JDK).
+
+**Requisitos (una sola vez)**
+
+- **Android SDK** con *Android Emulator*, *platform-tools* (`adb`) y una imagen de sistema **x86_64** de **Android 15 (API 35), la versión probada**. Se instala con Android Studio (*SDK Manager* y *Device Manager*) o con la carga de trabajo de Android de Visual Studio.
+- **Virtualización** activada en la BIOS y la característica de Windows *Plataforma del hipervisor de Windows*.
+- **Un emulador (AVD)**, en Android Studio: *Device Manager → Create Device → Pixel 7 → Android 15 (API 35, x86_64)*. En *Advanced Settings* asígnale **RAM de 3072 MB como mínimo (4096 MB recomendados, si el PC lo permite)** y **almacenamiento interno de 8 GB o más**. Con menos, el emulador se ahoga (*Process system isn't responding*, el bundle se queda en 99 %) o no cabe Expo Go (~225 MB) y Expo falla con `failed to install … .apk`.
+
+**Cada vez** (PowerShell, dos terminales además del emulador)
+
+```powershell
+# 0. Abre el emulador (Android Studio → Device Manager → ▶) y espera al escritorio de Android.
+#    Ruta del SDK: Android Studio → "$env:LOCALAPPDATA\Android\Sdk"
+#                  Visual Studio  → "C:\Program Files (x86)\Android\android-sdk"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"      # solo vale en esta terminal; no guarda nada
+& "$env:ANDROID_HOME\platform-tools\adb.exe" devices     # debe listar "emulator-5554   device"
+
+# 1. Infraestructura y backend (igual que en «Inicio rápido»; Docker Desktop abierto)
+docker compose up -d
+cd backend; npm run start:dev
+
+# 2. Expo, en otra terminal: la primera vez instala Expo Go en el emulador y abre Qik
+cd mobile
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+npm run android
+```
+
+Después se prueba todo igual que en el teléfono: registro, inicio de sesión, cuentas, saldos, movimientos y operaciones.
+
+**Conexión con el backend**
+
+- **Por defecto no hay nada que configurar.** La app usa la IP LAN del PC que anuncia Expo y el emulador la alcanza, igual que el teléfono. Sin la variable de abajo, el emulador y el teléfono comparten la misma configuración.
+- **Alternativa independiente de la red** (IP cambiante, VPN): `10.0.2.2` es el alias del emulador para el `localhost` del PC. Solo para esa terminal: `$env:EXPO_PUBLIC_API_URL = "http://10.0.2.2:3000"` y `npx expo start --android --clear`.
+- **No mezcles los dos métodos en una misma instancia de Expo con esa variable:** se incrusta en el bundle, así que un teléfono servido por esa instancia también recibiría `10.0.2.2`. Usa una terminal con la variable para el emulador y otra sin ella para el teléfono, y `--clear` al cambiar de una a otra.
+- **Volver al modo normal en esa misma terminal:** `Remove-Item Env:EXPO_PUBLIC_API_URL` y arranca Expo limpiando la caché, con `npm start -- --clear` (teléfono) o `npm run android -- --clear` (emulador). Sin `--clear`, Metro puede reutilizar el bundle que ya lleva `10.0.2.2` incrustada.
+- **No uses `--localhost`:** dentro del emulador `localhost` es el propio emulador, no el PC.
+
+**Detener.** `Ctrl+C` en Expo y en el backend; cierra la ventana del emulador (o `adb emu kill`); `docker compose stop` (o `down`: ambos conservan los datos).
+
+**Problemas frecuentes.** *Expo no encuentra `adb`*: define `ANDROID_HOME` en esa terminal. *`failed to install … .apk`*: falta almacenamiento en el AVD. *El bundle no termina de descargarse o aparece «Process system isn't responding»*: falta RAM en el AVD o en el PC; cierra programas y sube la RAM del AVD.
 
 ## Pruebas
 
@@ -245,7 +288,7 @@ La regla de saldo suficiente, por ejemplo, vive en el dominio y se prueba sin ba
 | La API no arranca y lista errores de variables | Es lo esperado: falta o es inválida una variable de `backend/.env`. Compárala con `.env.example`. |
 | Las pruebas e2e fallan con `database "qik_ledger_test" does not exist` | El volumen de PostgreSQL se creó antes de que existiera `init.sql`. Recréalo (**borra los datos de desarrollo**): `docker compose down -v && docker compose up -d`. |
 | Expo Go no conecta con el backend | Teléfono y PC en la misma Wi-Fi; abre el puerto 3000 en el firewall (PowerShell como administrador: `New-NetFirewallRule -DisplayName "Qik API" -Direction Inbound -LocalPort 3000 -Protocol TCP -Action Allow`); desactiva VPN. Si el PC tiene adaptadores virtuales (Hamachi, ZeroTier, Radmin), Expo puede anunciar la IP equivocada: fija la correcta con `REACT_NATIVE_PACKAGER_HOSTNAME=<ip-del-pc>` antes de `npm start`. Como alternativa, define `EXPO_PUBLIC_API_URL=http://<ip-del-pc>:3000` en `mobile/.env` y reinicia con `npm start -- --clear`. |
-| Emulador de Android | Usa `10.0.2.2` automáticamente; no hace falta configurar nada. |
+| Emulador de Android | Ver [Ejecución en Android Emulator](#ejecución-en-android-emulator-windows): por defecto usa la IP LAN que anuncia Expo, igual que el teléfono; `10.0.2.2` es la alternativa independiente de la red. |
 | `npm start` pregunta por actualizar Expo Go | Actualiza Expo Go en el teléfono: el SDK del proyecto es el 58. |
 | Empezar de cero | `docker compose down -v` borra los datos; luego `docker compose up -d` y `npm run migration:run`. |
 
