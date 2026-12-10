@@ -71,6 +71,22 @@ export class InvalidPaginationError extends DomainError {
   }
 }
 
+export class InvalidHistoryRangeError extends DomainError {
+  readonly code = 'INVALID_HISTORY_RANGE';
+
+  constructor() {
+    super('days must be a whole number between 1 and 366');
+  }
+}
+
+export class InvalidTimeZoneError extends DomainError {
+  readonly code = 'INVALID_TIME_ZONE';
+
+  constructor() {
+    super('timeZone must be an IANA time zone name such as "America/Santo_Domingo"');
+  }
+}
+
 /**
  * Internal signal between the persistence layer and the record use case: the UNIQUE constraint on
  * (account_id, idempotency_key) fired, i.e. a concurrent request stored the same key first.

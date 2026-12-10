@@ -2,6 +2,7 @@ import { gql, type TypedDocumentNode } from '@apollo/client';
 import type {
   Account,
   AccountType,
+  BalanceHistory,
   BalanceSummary,
   Currency,
   Transaction,
@@ -121,6 +122,29 @@ export const RECORD_TRANSACTION_MUTATION: TypedDocumentNode<
       balanceAfter
       description
       createdAt
+    }
+  }
+`;
+
+/**
+ * The closing balance of each day for the last `days` days. The API cuts the days in `timeZone`
+ * (the device's), so "today" for the user is today for the app.
+ */
+export const BALANCE_HISTORY_QUERY: TypedDocumentNode<
+  { balanceHistory: BalanceHistory },
+  { accountId: string; days: number; timeZone: string }
+> = gql`
+  query BalanceHistory($accountId: ID!, $days: Int!, $timeZone: String!) {
+    balanceHistory(accountId: $accountId, days: $days, timeZone: $timeZone) {
+      accountId
+      currency
+      timeZone
+      openingBalance
+      points {
+        date
+        balance
+        entryCount
+      }
     }
   }
 `;

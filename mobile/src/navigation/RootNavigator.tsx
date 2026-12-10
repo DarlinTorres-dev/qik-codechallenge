@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import { GRAPHQL_URL } from '../config';
 import { AccountDetailScreen } from '../screens/AccountDetailScreen';
 import { AccountsScreen } from '../screens/AccountsScreen';
+import { BalanceHistoryScreen } from '../screens/BalanceHistoryScreen';
 import { CreateAccountScreen } from '../screens/CreateAccountScreen';
 import { NewTransactionScreen } from '../screens/NewTransactionScreen';
 import { LoginScreen } from '../screens/LoginScreen';
@@ -42,6 +43,11 @@ export function SignedInNavigator() {
         component={NewTransactionScreen}
         name="NewTransaction"
         options={{ title: 'Nueva transacción' }}
+      />
+      <AppStack.Screen
+        component={BalanceHistoryScreen}
+        name="BalanceHistory"
+        options={{ title: 'Evolución del saldo' }}
       />
     </AppStack.Navigator>
   );

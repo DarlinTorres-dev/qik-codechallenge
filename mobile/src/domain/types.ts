@@ -47,6 +47,24 @@ export interface BalanceSummary {
   transactionCount: number;
 }
 
+/** The balance at the END of one calendar day (in the device's time zone). */
+export interface BalancePoint {
+  /** "AAAA-MM-DD". */
+  date: string;
+  balance: string;
+  entryCount: number;
+}
+
+export interface BalanceHistory {
+  accountId: string;
+  currency: Currency;
+  timeZone: string;
+  /** The balance when the first day shown begins. */
+  openingBalance: string;
+  /** One per day, oldest first, up to and including today. */
+  points: BalancePoint[];
+}
+
 export interface TransactionFilter {
   type?: TransactionType;
   /** ISO 8601 instants, inclusive on both ends. */

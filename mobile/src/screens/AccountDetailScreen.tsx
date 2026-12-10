@@ -68,6 +68,9 @@ export function AccountDetailScreen({
               currency: account.currency,
             })
           }
+          onShowHistory={() =>
+            navigation.navigate('BalanceHistory', { accountId, accountName: account.name })
+          }
           summary={summary}
         />
       ) : (

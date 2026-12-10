@@ -10,4 +10,5 @@ export type AppStackParamList = {
   CreateAccount: undefined;
   AccountDetail: { accountId: string };
   NewTransaction: { accountId: string; accountName: string; currency: Currency };
+  BalanceHistory: { accountId: string; accountName: string };
 };

@@ -95,6 +95,7 @@ Todas las variables están documentadas en [backend/.env.example](backend/.env.e
 | `me` | Usuario autenticado |
 | `accounts` / `account(id)` / `accountBalance(accountId)` | Cuentas del usuario, detalle y saldo |
 | `balanceSummary(accountId)` | Saldo, total acreditado, total debitado y número de movimientos |
+| `balanceHistory(accountId, days, timeZone)` | Saldo al cierre de cada día, del más antiguo al más reciente, de los últimos `days` días (1–366, hoy incluido). `timeZone` es un nombre IANA (`America/Santo_Domingo`) y decide dónde termina cada día. Nunca empieza antes del día en que se abrió la cuenta |
 | `transactions(accountId, filter, pagination)` | Movimientos, del más reciente al más antiguo. Filtros: `type`, `from`, `to` (inclusivos). Paginación: `page` y `pageSize` (1–100, por defecto 20) |
 | `createAccount(input)` | Abre una cuenta (`SAVINGS` o `CHECKING`, moneda `DOP` o `USD`) |
 | `recordTransaction(input)` | Acredita o debita una cuenta, de forma atómica. Acepta `idempotencyKey` |
@@ -116,7 +117,7 @@ curl -s $API/graphql -H "Authorization: Bearer $TOKEN" -H 'Content-Type: applica
   -d '{"query":"mutation { recordTransaction(input:{accountId:\"<ID>\",type:CREDIT,amount:\"1500.50\",idempotencyKey:\"deposito-0001\"}) { id balanceAfter } }"}'
 ```
 
-Los montos son **cadenas decimales** (`"1500.50"`), nunca números. Errores de negocio con código estable en `extensions.code`: `INSUFFICIENT_FUNDS`, `NOT_FOUND`, `INVALID_AMOUNT`, `ACCOUNT_NOT_ACTIVE`, `BALANCE_LIMIT_EXCEEDED`, `LEDGER_BUSY`, `IDEMPOTENCY_CONFLICT`, `INVALID_DATE_RANGE`, `INVALID_PAGINATION`, `RATE_LIMITED`, `UNAUTHENTICATED`.
+Los montos son **cadenas decimales** (`"1500.50"`), nunca números. Errores de negocio con código estable en `extensions.code`: `INSUFFICIENT_FUNDS`, `NOT_FOUND`, `INVALID_AMOUNT`, `ACCOUNT_NOT_ACTIVE`, `BALANCE_LIMIT_EXCEEDED`, `LEDGER_BUSY`, `IDEMPOTENCY_CONFLICT`, `INVALID_DATE_RANGE`, `INVALID_PAGINATION`, `INVALID_HISTORY_RANGE`, `INVALID_TIME_ZONE`, `RATE_LIMITED`, `UNAUTHENTICATED`.
 
 ## App móvil
 
@@ -127,7 +128,7 @@ npm start        # abre Expo: escanea el QR con Expo Go
 ```
 
 - **Conexión con el backend.** La app lo encuentra sola: usa la dirección LAN del PC que sirve el bundle a Expo Go (puerto 3000). Si no hay host de Expo disponible, usa `10.0.2.2` en Android y `localhost` en iOS. Para ejecutarla en un emulador de Android, ver [Ejecución en Android Emulator](#ejecución-en-android-emulator-windows). Para apuntar a otro servidor, define `EXPO_PUBLIC_API_URL` (ver [mobile/.env.example](mobile/.env.example)); un build de release exige `https`.
-- **Funciones.** Registro e inicio de sesión; lista de cuentas y creación; detalle con saldo y totales; movimientos con filtro por tipo y fechas (`AAAA-MM-DD`, ambos extremos inclusivos) y paginación de 20 en 20; registro de créditos y débitos, con el error *Fondos insuficientes* cuando el débito supera el saldo.
+- **Funciones.** Registro e inicio de sesión; lista de cuentas y creación; detalle con saldo y totales; movimientos con filtro por tipo y fechas (`AAAA-MM-DD`, ambos extremos inclusivos) y paginación de 20 en 20; registro de créditos y débitos, con el error *Fondos insuficientes* cuando el débito supera el saldo; evolución del saldo de una cuenta (7, 30 o 90 días) con gráfico de barras y cierre de cada día.
 - **Sesión.** El token JWT vive en `expo-secure-store` (Keychain / Keystore), nunca en AsyncStorage. Al abrir la app se restaura si no ha expirado; al expirar, o si el servidor responde `UNAUTHENTICATED`, se cierra la sesión y se descarta la caché de datos de ese usuario.
 - **Dinero exacto.** Los montos viajan y se muestran como cadenas decimales; la app nunca los convierte a `number`. La moneda de cada importe (`RD$` o `US$`) sale de la cuenta: mientras no se conoce, el detalle no muestra importes en lugar de suponer pesos.
 - **Reintentos seguros.** Cada operación lleva una clave de idempotencia: si la conexión falla y el usuario reintenta *la misma* operación, el servidor la aplica una sola vez. Si cambia el monto o el tipo, es otra operación con otra clave. Los botones de envío ignoran un segundo toque mientras hay una petición en curso.
@@ -184,22 +185,22 @@ Las pruebas e2e del backend usan una base **aislada** (`qik_ledger_test`, creada
 ```bash
 # Backend
 cd backend
-npm test                 # unitarias: 571
+npm test                 # unitarias: 619
 npm run test:cov         # cobertura de las unitarias: ver «Cobertura del backend»
-npm run test:e2e         # e2e: 357, incluye concurrencia, caché, bloqueos y límites
+npm run test:e2e         # e2e: 391, incluye concurrencia, caché, bloqueos, límites e historial de balance
 npm run lint && npm run format:check
 npx tsc --noEmit
 
 # Móvil
 cd mobile
-npm test                 # 321 pruebas
+npm test                 # 398 pruebas
 npm run test:cov
 npm run typecheck && npm run lint && npm run format:check
 ```
 
 ### Cobertura del backend
 
-`npm run test:cov` mide **solo las pruebas unitarias** (571 en 31 suites) y reporta **68,6 %** de sentencias (81,1 % de ramas, 56,6 % de funciones y 69,0 % de líneas). El total es más bajo que la cobertura de la lógica de negocio porque incluye capas de adaptación que se verifican contra servicios reales y no con dobles:
+`npm run test:cov` mide **solo las pruebas unitarias** (619 en 35 suites) y reporta **70,1 %** de sentencias (81,1 % de ramas, 55,6 % de funciones y 70,4 % de líneas). El total es más bajo que la cobertura de la lógica de negocio porque incluye capas de adaptación que se verifican contra servicios reales y no con dobles:
 
 | Capa | Cobertura unitaria | Cómo se verifica |
 |---|---|---|
@@ -207,13 +208,14 @@ npm run typecheck && npm run lint && npm run format:check
 | Caché Redis, límites de frecuencia, logs y configuración | ≈ 98–100 % | Unitarias, y además e2e con Redis real |
 | Repositorios TypeORM, unidad de trabajo, resolvers GraphQL, controladores REST, entidades y filtros de errores | 0–65 % (varios archivos al 0 %) | Pruebas e2e |
 
-Las **357 pruebas e2e** (13 suites, `npm run test:e2e`) levantan la aplicación NestJS completa contra PostgreSQL y Redis reales y la ejercitan por HTTP con Supertest: consultas SQL, restricciones y migraciones, transacciones y bloqueos, resolvers, guards y mapeo de errores. Verifican la **integración entre capas**, que una prueba unitaria con dobles no puede comprobar. No están instrumentadas para cobertura, así que **no suman al porcentaje anterior** y no deben leerse como cobertura de líneas.
+Las **391 pruebas e2e** (14 suites, `npm run test:e2e`) levantan la aplicación NestJS completa contra PostgreSQL y Redis reales y la ejercitan por HTTP con Supertest: consultas SQL, restricciones y migraciones, transacciones y bloqueos, resolvers, guards y mapeo de errores. Verifican la **integración entre capas**, que una prueba unitaria con dobles no puede comprobar. No están instrumentadas para cobertura, así que **no suman al porcentaje anterior** y no deben leerse como cobertura de líneas.
 
 Qué se prueba, además de lo habitual:
 
 - **Concurrencia del ledger.** Con saldo 100.00, 20 débitos simultáneos de 10.00: exactamente 10 se aplican, 10 fallan con `INSUFFICIENT_FUNDS`, el saldo final es 0 y coincide con la suma de los movimientos.
 - **Carrera de la caché.** Una lectura iniciada antes de una escritura no puede repoblar la caché con datos antiguos (con Redis real, intercalado determinista y pruebas con semillas).
 - **Autorización.** Un usuario nunca ve ni toca cuentas ajenas, tampoco a través de la caché.
+- **Historial de balance.** Con PostgreSQL real y fechas elegidas: el saldo arrastrado en días sin movimientos, el saldo de apertura, que nunca empiece antes de la cuenta, el corte de día en 7 zonas horarias contrastado con un cálculo independiente (ICU), importes de hasta el máximo de `BIGINT` sin perder un centavo, y que cada respuesta sea una instantánea coherente aunque se estén escribiendo movimientos a la vez.
 - **Idempotencia, `lock_timeout`, pool de conexiones y límites de frecuencia**, cada uno con su suite.
 - **Móvil.** Validaciones, estados de carga/error/vacío, filtros, paginación, reintentos con la misma clave de idempotencia y flujos completos de punta a punta con el navegador real.
 
@@ -253,6 +255,7 @@ La regla de saldo suficiente, por ejemplo, vive en el dominio y se prueba sin ba
 - **`lock_timeout`.** Una operación que espera demasiado por otra sobre la misma cuenta falla con `LEDGER_BUSY` (seguro de reintentar con la misma clave de idempotencia) en vez de colgarse. El pool de conexiones y sus tiempos son configurables.
 - **Idempotencia.** `recordTransaction` acepta `idempotencyKey`; la restricción `UNIQUE (account_id, idempotency_key)` garantiza que un reintento devuelve el movimiento original sin crear otro. Reutilizar la clave con datos distintos da `IDEMPOTENCY_CONFLICT`.
 - **Libro inmutable.** Los movimientos no se editan ni se borran: un *trigger* rechaza `UPDATE` y `DELETE`. Cada movimiento guarda `balance_after`. El saldo de la cuenta es un dato denormalizado; la fuente de verdad es el ledger.
+- **Historial de balance sin datos nuevos.** La evolución del saldo se **reconstruye del ledger**, sin migración ni tabla extra: el cierre de un día es el `balance_after` del último movimiento hasta ese momento, y un día sin movimientos conserva el saldo del anterior. Es exacto porque los movimientos se anexan con la cuenta bloqueada (`FOR UPDATE`) y se sellan con `clock_timestamp()`, así que el orden de creación es el orden de los saldos. La consulta es **una sola sentencia** (una única instantánea coherente) y aritmética entera en PostgreSQL: ningún importe pasa por un `number`. Los días se cortan en la **zona horaria del dispositivo**, y no se inventan saldos de días anteriores a la apertura de la cuenta.
 - **Caché Redis solo de lecturas derivadas** (`balanceSummary` y lista de cuentas). El saldo **nunca** se valida contra la caché. Es *cache-aside* con TTL corto y estas garantías:
   - **Invalidación después del commit**, nunca dentro de la transacción.
   - **Sin repoblado con datos antiguos:** cada clave tiene un contador de versión; el lector lo lee antes de consultar la base y solo guarda su resultado si la versión no cambió (comparación y escritura atómicas en un script Lua).

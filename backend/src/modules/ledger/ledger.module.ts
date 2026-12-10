@@ -6,10 +6,12 @@ import { CacheService } from '../../cache/cache.service';
 import type { EnvironmentVariables } from '../../config/env.validation';
 import { RateLimitModule } from '../../rate-limit/rate-limit.module';
 import { AccountsModule } from '../accounts/accounts.module';
+import { GetBalanceHistoryUseCase } from './application/get-balance-history.use-case';
 import { GetBalanceSummaryUseCase } from './application/get-balance-summary.use-case';
 import { ListTransactionsUseCase } from './application/list-transactions.use-case';
 import { RecordTransactionUseCase } from './application/record-transaction.use-case';
 import {
+  BalanceHistoryRepository,
   LedgerCacheInvalidator,
   LedgerUnitOfWork,
   TransactionReadRepository,
@@ -17,8 +19,10 @@ import {
 import { CachedTransactionReadRepository } from './infrastructure/cached-transaction-read.repository';
 import { RedisLedgerCacheInvalidator } from './infrastructure/redis-ledger-cache-invalidator';
 import { TransactionEntity } from './infrastructure/transaction.entity';
+import { TypeOrmBalanceHistoryRepository } from './infrastructure/typeorm-balance-history.repository';
 import { TypeOrmLedgerUnitOfWork } from './infrastructure/typeorm-ledger.unit-of-work';
 import { TypeOrmTransactionReadRepository } from './infrastructure/typeorm-transaction-read.repository';
+import { BalanceHistoryResolver } from './presentation/balance-history.resolver';
 import { LedgerResolver } from './presentation/ledger.resolver';
 
 @Module({
@@ -42,11 +46,15 @@ import { LedgerResolver } from './presentation/ledger.resolver';
       useFactory: (inner: TypeOrmTransactionReadRepository, cache: CacheService) =>
         new CachedTransactionReadRepository(inner, cache),
     },
+    // The balance history is read straight from PostgreSQL (no cache): see TypeOrmBalanceHistoryRepository.
+    { provide: BalanceHistoryRepository, useClass: TypeOrmBalanceHistoryRepository },
     { provide: LedgerCacheInvalidator, useClass: RedisLedgerCacheInvalidator },
     RecordTransactionUseCase,
     ListTransactionsUseCase,
     GetBalanceSummaryUseCase,
+    GetBalanceHistoryUseCase,
     LedgerResolver,
+    BalanceHistoryResolver,
   ],
 })
 export class LedgerModule {}

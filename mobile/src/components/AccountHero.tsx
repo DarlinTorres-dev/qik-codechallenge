@@ -8,10 +8,16 @@ interface AccountHeroProps {
   account: Account;
   summary: BalanceSummary;
   onNewTransaction: () => void;
+  onShowHistory: () => void;
 }
 
 /** The account's headline: balance first, then what has moved in and out. */
-export function AccountHero({ account, summary, onNewTransaction }: AccountHeroProps) {
+export function AccountHero({
+  account,
+  summary,
+  onNewTransaction,
+  onShowHistory,
+}: AccountHeroProps) {
   const { currency } = summary;
   return (
     <View style={styles.hero}>
@@ -69,7 +75,10 @@ export function AccountHero({ account, summary, onNewTransaction }: AccountHeroP
         </View>
       </View>
 
-      <Button onPress={onNewTransaction} title="Nueva transacción" variant="inverse" />
+      <View style={styles.actions}>
+        <Button onPress={onNewTransaction} title="Nueva transacción" variant="inverse" />
+        <Button onPress={onShowHistory} title="Ver evolución del saldo" variant="ghostInverse" />
+      </View>
     </View>
   );
 }
@@ -93,4 +102,5 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   stat: { flex: 1, gap: 2 },
+  actions: { gap: spacing.sm },
 });

@@ -1,5 +1,6 @@
 import type { Money } from '../../../common/money/money';
 import type { Account } from '../../accounts/domain/account';
+import type { BalanceHistory, BalanceHistoryRequest } from './balance-history';
 import type {
   BalanceSummary,
   LedgerTransaction,
@@ -57,4 +58,18 @@ export abstract class TransactionReadRepository {
 
   /** Balance and totals read in a single statement, hence from one consistent snapshot. */
   abstract summarize(accountId: string): Promise<BalanceSummary | null>;
+}
+
+/**
+ * Read side of the balance history. Like TransactionReadRepository, callers must already have
+ * verified that the account belongs to the user. A separate port on purpose: it is a different
+ * read model, and the implementations of the existing port stay untouched.
+ */
+export abstract class BalanceHistoryRepository {
+  /**
+   * The closing balance of each day, read in ONE statement (hence from one consistent snapshot).
+   * Returns null when the account does not exist.
+   * @throws InvalidTimeZoneError when the database does not know the time zone.
+   */
+  abstract find(accountId: string, request: BalanceHistoryRequest): Promise<BalanceHistory | null>;
 }

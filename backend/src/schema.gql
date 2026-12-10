@@ -39,6 +39,37 @@ enum AccountType {
   SAVINGS
 }
 
+type BalanceHistory {
+  accountId: ID!
+  currency: Currency!
+
+  """
+  Balance when the first day shown begins: 0 if the account had no entries before it. Decimal string with exactly two decimals, e.g. "1500.25". Never a float: amounts are exact.
+  """
+  openingBalance: String!
+
+  """
+  One point per day, oldest first, up to and including today. It never starts before the day the account was opened.
+  """
+  points: [BalancePoint!]!
+
+  """The IANA time zone the days were cut in, as requested."""
+  timeZone: String!
+}
+
+type BalancePoint {
+  """
+  Balance at the END of that day (a day without entries keeps the previous balance). Decimal string with exactly two decimals, e.g. "1500.25". Never a float: amounts are exact.
+  """
+  balance: String!
+
+  """The calendar day in the requested time zone, as "YYYY-MM-DD"."""
+  date: String!
+
+  """Ledger entries recorded during that day."""
+  entryCount: Int!
+}
+
 type BalanceSummary {
   accountId: ID!
 
@@ -110,6 +141,11 @@ type Query {
 
   """The caller's accounts, oldest first."""
   accounts: [Account!]!
+
+  """
+  The closing balance of each day of one of the caller's accounts, oldest first, for the last `days` days (1-366, today included). `timeZone` is an IANA name such as "America/Santo_Domingo": it decides where each day ends. NOT_FOUND if the account is not theirs.
+  """
+  balanceHistory(accountId: ID!, days: Int!, timeZone: String!): BalanceHistory!
 
   """
   Current balance with the total credited, the total debited and the number of entries, read from one consistent snapshot. NOT_FOUND if the account is not theirs.
