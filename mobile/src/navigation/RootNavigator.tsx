@@ -1,7 +1,7 @@
 import { ApolloProvider } from '@apollo/client/react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { createApolloClient } from '../api/apollo-client';
 import { useAuth } from '../auth/AuthContext';
 import { ConnectivityBanner } from '../connectivity/ConnectivityBanner';
@@ -16,9 +16,12 @@ import { NewTransactionScreen } from '../screens/NewTransactionScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { RegisterScreen } from '../screens/RegisterScreen';
 import { LoadingState } from '../ui/components';
-import { colors } from '../ui/theme';
+import { colors, spacing } from '../ui/theme';
 import { signedInScreenOptions } from './screen-options';
 import type { AppStackParamList, AuthStackParamList } from './types';
+
+/** Matches `imageWidth` of the expo-splash-screen plugin in app.json. */
+export const SPLASH_MARK_SIZE = 240;
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const AppStack = createNativeStackNavigator<AppStackParamList>();
@@ -93,7 +96,16 @@ export function RootNavigator() {
   if (status === 'loading') {
     return (
       <View style={styles.loading}>
-        <LoadingState label="Cargando" onBrand />
+        {/* The same mark, size and colour as the native splash, so the hand-over is seamless. */}
+        <Image
+          accessibilityIgnoresInvertColors
+          source={require('../../assets/splash-icon.png')}
+          style={styles.mark}
+          testID="brand-mark"
+        />
+        <View style={styles.spinner}>
+          <LoadingState label="Cargando" />
+        </View>
       </View>
     );
   }
@@ -112,8 +124,12 @@ const styles = StyleSheet.create({
   app: { flex: 1 },
   loading: {
     alignItems: 'center',
-    backgroundColor: colors.brand,
+    backgroundColor: colors.surface,
     flex: 1,
     justifyContent: 'center',
   },
+  // The `imageWidth` of the native splash in app.json.
+  mark: { height: SPLASH_MARK_SIZE, width: SPLASH_MARK_SIZE },
+  // Below the mark, out of the flow, so the mark stays exactly where the native splash put it.
+  spinner: { bottom: spacing.xxl * 2, position: 'absolute' },
 });

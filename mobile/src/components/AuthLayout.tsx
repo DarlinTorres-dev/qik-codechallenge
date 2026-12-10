@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Typography } from '../ui/components';
 import { colors, radii, spacing } from '../ui/theme';
+import { BrandMark } from './BrandMark';
 
 interface AuthLayoutProps {
   title: string;
@@ -25,10 +26,15 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
         overScrollMode="never"
       >
         <View style={[styles.masthead, { paddingTop: top + spacing.xl }]}>
+          <View style={styles.mark}>
+            <BrandMark />
+          </View>
           <Typography style={styles.title} tone="onBrand" variant="display">
             {title}
           </Typography>
-          <Typography tone="onBrandMuted">{subtitle}</Typography>
+          <Typography style={styles.subtitle} tone="onBrandMuted">
+            {subtitle}
+          </Typography>
         </View>
         <View style={[styles.sheet, { paddingBottom: spacing.xl + bottom }]}>{children}</View>
       </ScrollView>
@@ -40,7 +46,9 @@ const styles = StyleSheet.create({
   root: { backgroundColor: colors.brand, flex: 1 },
   scroll: { flexGrow: 1 },
   masthead: { paddingBottom: spacing.xl, paddingHorizontal: spacing.lg },
-  title: { marginBottom: spacing.xs },
+  mark: { alignItems: 'center', marginBottom: spacing.lg },
+  title: { marginBottom: spacing.xs, textAlign: 'center' },
+  subtitle: { textAlign: 'center' },
   sheet: {
     backgroundColor: colors.background,
     borderTopLeftRadius: radii.xl,
