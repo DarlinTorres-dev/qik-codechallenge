@@ -1,7 +1,7 @@
 import { useMutation } from '@apollo/client/react';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
-import { errorMessage } from '../api/errors';
+import { createAccountErrorMessage } from '../api/errors';
 import { CREATE_ACCOUNT_MUTATION } from '../api/operations';
 import { ACCOUNT_TYPE_LABEL } from '../domain/labels';
 import type { AccountType, Currency } from '../domain/types';
@@ -50,7 +50,7 @@ export function CreateAccountScreen({
         await createAccount({ variables: { input: { name: trimmed, type, currency } } });
         navigation.goBack();
       } catch (error) {
-        setFailure(errorMessage(error));
+        setFailure(createAccountErrorMessage(error));
       }
     });
   };

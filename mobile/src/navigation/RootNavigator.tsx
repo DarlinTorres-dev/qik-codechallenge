@@ -4,6 +4,9 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { createApolloClient } from '../api/apollo-client';
 import { useAuth } from '../auth/AuthContext';
+import { ConnectivityBanner } from '../connectivity/ConnectivityBanner';
+import { ConnectivityProvider } from '../connectivity/ConnectivityContext';
+import { createConnectivityStore } from '../connectivity/connectivity-store';
 import { GRAPHQL_URL } from '../config';
 import { AccountDetailScreen } from '../screens/AccountDetailScreen';
 import { AccountsScreen } from '../screens/AccountsScreen';
@@ -55,19 +58,30 @@ export function SignedInNavigator() {
 
 function SignedInApp({ accessToken }: { accessToken: string }) {
   const { signOut } = useAuth();
-  // One client per session: the cache is thrown away with it when the user signs out.
-  const client = useMemo(
-    () =>
-      createApolloClient({
+  // One client per session: the cache is thrown away with it when the user signs out. Its
+  // connectivity store goes with it.
+  const { client, connectivity } = useMemo(() => {
+    const store = createConnectivityStore();
+    return {
+      connectivity: store,
+      client: createApolloClient({
         url: GRAPHQL_URL,
         accessToken,
         onUnauthenticated: () => void signOut(),
+        connectivity: store,
       }),
-    [accessToken, signOut],
-  );
+    };
+  }, [accessToken, signOut]);
   return (
     <ApolloProvider client={client}>
-      <SignedInNavigator />
+      <ConnectivityProvider client={client} store={connectivity}>
+        <View style={styles.app}>
+          <View style={styles.app}>
+            <SignedInNavigator />
+          </View>
+          <ConnectivityBanner />
+        </View>
+      </ConnectivityProvider>
     </ApolloProvider>
   );
 }
@@ -95,6 +109,7 @@ export function RootNavigator() {
 }
 
 const styles = StyleSheet.create({
+  app: { flex: 1 },
   loading: {
     alignItems: 'center',
     backgroundColor: colors.brand,

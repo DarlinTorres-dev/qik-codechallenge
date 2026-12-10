@@ -2,7 +2,7 @@ import { useMutation } from '@apollo/client/react';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { errorMessage } from '../api/errors';
+import { transactionErrorMessage } from '../api/errors';
 import { RECORD_TRANSACTION_MUTATION } from '../api/operations';
 import { parseAmountInput } from '../domain/amount';
 import { formatMoney } from '../domain/money';
@@ -66,7 +66,7 @@ export function NewTransactionScreen({
         reset();
         navigation.goBack();
       } catch (error) {
-        setFailure(errorMessage(error));
+        setFailure(transactionErrorMessage(error));
       }
     });
   };

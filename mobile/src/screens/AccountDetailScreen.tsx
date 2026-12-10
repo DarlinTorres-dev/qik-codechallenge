@@ -9,11 +9,19 @@ import { ACCOUNT_DETAIL_QUERY } from '../api/operations';
 import { AccountHero } from '../components/AccountHero';
 import { TransactionFilters } from '../components/TransactionFilters';
 import { TransactionListItem } from '../components/TransactionListItem';
+import { useConnectivity, useOnRecovery } from '../connectivity/ConnectivityContext';
 import { isFiltering } from '../domain/date-filter';
 import type { TransactionFilter } from '../domain/types';
 import { useTransactions } from '../hooks/useTransactions';
 import type { AppStackParamList } from '../navigation/types';
-import { Button, EmptyState, ErrorState, LoadingState, Typography } from '../ui/components';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StaleNotice,
+  Typography,
+} from '../ui/components';
 import { colors, spacing } from '../ui/theme';
 
 export function AccountDetailScreen({
@@ -26,6 +34,10 @@ export function AccountDetailScreen({
 
   const [applied, setApplied] = useState<TransactionFilter>({});
   const transactions = useTransactions(accountId, applied);
+  // "Reintentar" (or coming back online) reloads the movements too: they are not an Apollo query.
+  useOnRecovery(transactions.reload);
+  // When the connection is the problem, the app-wide banner already says so.
+  const offline = useConnectivity().status === 'offline';
 
   // Coming back from "new transaction", show the new entry: reload from the first page.
   // The callback must be stable (it only reads the latest `reload` through a ref): otherwise
@@ -51,6 +63,13 @@ export function AccountDetailScreen({
   // the movements of a USD account as pesos.
   const currency = account?.currency;
   const filtering = isFiltering(applied);
+  // Figures are still on screen, but the last refresh of them failed.
+  const stale =
+    !offline &&
+    ((detail.error !== undefined && account !== undefined) ||
+      (transactions.status === 'error' &&
+        !transactions.failedLoadingMore &&
+        transactions.items.length > 0));
 
   const header = (
     <View>
@@ -77,6 +96,16 @@ export function AccountDetailScreen({
         <LoadingState label="Cargando cuenta" />
       )}
 
+      {stale ? (
+        <View style={styles.padded}>
+          <StaleNotice
+            onRetry={() => {
+              void detail.refetch();
+              transactions.reload();
+            }}
+          />
+        </View>
+      ) : null}
       <TransactionFilters applied={applied} onApply={setApplied} title="Movimientos" />
       {currency && (transactions.status !== 'error' || transactions.items.length > 0) ? (
         <Typography style={styles.count} tone="secondary" variant="caption">

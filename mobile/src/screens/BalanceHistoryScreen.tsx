@@ -8,6 +8,7 @@ import { BALANCE_HISTORY_QUERY } from '../api/operations';
 import { BalanceChart } from '../components/BalanceChart';
 import { BalanceHistorySummary } from '../components/BalanceHistorySummary';
 import { DailyBalanceRow } from '../components/DailyBalanceRow';
+import { useConnectivity } from '../connectivity/ConnectivityContext';
 import {
   DEFAULT_HISTORY_PERIOD,
   type DailyBalance,
@@ -26,6 +27,7 @@ import {
   ErrorState,
   LoadingState,
   SegmentedControl,
+  StaleNotice,
   Typography,
 } from '../ui/components';
 import { colors, spacing } from '../ui/theme';
@@ -63,6 +65,8 @@ export function BalanceHistoryScreen({
     notifyOnNetworkStatusChange: true,
   });
   const history = data?.balanceHistory;
+  // When the connection is the problem, the app-wide banner already says so.
+  const offline = useConnectivity().status === 'offline';
 
   // Newest day first: the list answers "what happened lately".
   const days: DailyBalance[] = useMemo(
@@ -81,6 +85,7 @@ export function BalanceHistoryScreen({
         options={PERIOD_OPTIONS}
         value={String(period)}
       />
+      {error && history && !offline ? <StaleNotice onRetry={() => void refetch()} /> : null}
       {failed ? (
         <ErrorState message={errorMessage(error)} onRetry={() => void refetch()} />
       ) : loading ? (

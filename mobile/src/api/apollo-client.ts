@@ -2,6 +2,12 @@ import { ApolloClient, ApolloLink, HttpLink, InMemoryCache } from '@apollo/clien
 import { SetContextLink } from '@apollo/client/link/context';
 import { ErrorLink } from '@apollo/client/link/error';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import type { ConnectivityStore } from '../connectivity/connectivity-store';
+import {
+  createConnectivityLink,
+  createTimeoutLink,
+  REQUEST_TIMEOUT_MS,
+} from '../connectivity/links';
 
 export interface ApolloClientOptions {
   url: string;
@@ -10,6 +16,10 @@ export interface ApolloClientOptions {
   /** Called when the server says the token is no longer valid, so the app can sign out. */
   onUnauthenticated: () => void;
   fetchImpl?: typeof fetch;
+  /** Told whether the API could be reached, from the outcome of each request. */
+  connectivity?: ConnectivityStore;
+  /** How long a request may take before the app gives up on it. */
+  timeoutMs?: number;
 }
 
 /**
@@ -31,12 +41,16 @@ export function createApolloClient(options: ApolloClientOptions): ApolloClient {
     }
   });
 
-  return new ApolloClient({
-    cache: new InMemoryCache(),
-    link: ApolloLink.from([
-      errorLink,
-      authLink,
-      new HttpLink({ uri: options.url, fetch: options.fetchImpl }),
-    ]),
-  });
+  // Order matters: the connectivity link sits OUTSIDE the timeout link, so it sees a timeout as the
+  // failure it is.
+  const links: ApolloLink[] = [errorLink, authLink];
+  if (options.connectivity) {
+    links.push(createConnectivityLink(options.connectivity));
+  }
+  links.push(
+    createTimeoutLink(options.timeoutMs ?? REQUEST_TIMEOUT_MS),
+    new HttpLink({ uri: options.url, fetch: options.fetchImpl }),
+  );
+
+  return new ApolloClient({ cache: new InMemoryCache(), link: ApolloLink.from(links) });
 }

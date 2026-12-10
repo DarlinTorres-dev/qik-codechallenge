@@ -131,7 +131,8 @@ npm start        # abre Expo: escanea el QR con Expo Go
 - **Funciones.** Registro e inicio de sesión; lista de cuentas y creación; detalle con saldo y totales; movimientos con filtro por tipo y fechas (`AAAA-MM-DD`, ambos extremos inclusivos) y paginación de 20 en 20; registro de créditos y débitos, con el error *Fondos insuficientes* cuando el débito supera el saldo; evolución del saldo de una cuenta (7, 30 o 90 días) con gráfico de barras y cierre de cada día.
 - **Sesión.** El token JWT vive en `expo-secure-store` (Keychain / Keystore), nunca en AsyncStorage. Al abrir la app se restaura si no ha expirado; al expirar, o si el servidor responde `UNAUTHENTICATED`, se cierra la sesión y se descarta la caché de datos de ese usuario.
 - **Dinero exacto.** Los montos viajan y se muestran como cadenas decimales; la app nunca los convierte a `number`. La moneda de cada importe (`RD$` o `US$`) sale de la cuenta: mientras no se conoce, el detalle no muestra importes en lugar de suponer pesos.
-- **Reintentos seguros.** Cada operación lleva una clave de idempotencia: si la conexión falla y el usuario reintenta *la misma* operación, el servidor la aplica una sola vez. Si cambia el monto o el tipo, es otra operación con otra clave. Los botones de envío ignoran un segundo toque mientras hay una petición en curso.
+- **Reintentos seguros.** Cada operación lleva una clave de idempotencia: si la conexión falla y el usuario reintenta *la misma* operación, el servidor la aplica una sola vez. Si cambia el monto o el tipo, es otra operación con otra clave. Los botones de envío ignoran un segundo toque mientras hay una petición en curso. Si una petición se pierde o agota su tiempo, **no se sabe si el servidor llegó a aplicarla**: la app lo dice ("no se pudo confirmar si la operación se registró"), pide revisar los movimientos antes de operar de nuevo y solo promete que no se duplicará si se reintenta *con los mismos datos y sin salir de la pantalla*, que es lo único que garantiza (la clave vive mientras la pantalla está abierta y la operación no cambia). Crear una cuenta no lleva clave: tras un fallo de red la app pide revisar la lista antes de reintentar.
+- **Sin conexión y datos desactualizados.** La app registra el resultado de la **última comunicación** con el backend a partir de las peticiones reales (sin dependencias nuevas): si falla la red o se agota el tiempo (15 s por petición, sin reenvíos automáticos), aparece un aviso *Sin conexión con el servidor* con **Reintentar**; en cuanto una petición recibe respuesta, desaparece. No es un monitor en vivo: sin peticiones el estado no cambia, y la app no detecta por sí sola que se perdió la red. **Reintentar**, y volver a primer plano con el último intento fallido, vuelven a pedir lo que hay en pantalla. Si una actualización falla, los datos ya cargados **se conservan** y se avisa de que pueden no estar al día; nada se guarda en disco ni se encolan operaciones. Los errores se distinguen: fallo de red (`NETWORK`), respuesta HTTP 5xx o ilegible (`SERVER`, el servidor sí respondió) y errores de GraphQL con su código propio.
 - **Diseño.** Identidad navy sobre blanco y grises claros, con tokens centralizados en `ui/theme` (ninguna pantalla define colores ni tamaños de letra sueltos), componentes genéricos en `ui/components` y estados de carga, vacío y error unificados. Los filtros de movimientos se pliegan para dar protagonismo al saldo.
 - **Navegación sin datos ajenos.** Un usuario sin sesión solo ve el login. El cliente GraphQL (y su caché) se crea por sesión y se descarta al cerrarla.
 
@@ -193,7 +194,7 @@ npx tsc --noEmit
 
 # Móvil
 cd mobile
-npm test                 # 398 pruebas
+npm test                 # 493 pruebas
 npm run test:cov
 npm run typecheck && npm run lint && npm run format:check
 ```
@@ -240,7 +241,7 @@ backend/src/
 │   │     └── presentation/     resolvers GraphQL, controladores REST, DTOs
 ├── cache/  rate-limit/  logging/  health/  config/  database/  common/
 mobile/src/
-├── api/  auth/  domain/  hooks/  navigation/  config/
+├── api/  auth/  connectivity/  domain/  hooks/  navigation/  config/
 ├── screens/        pantallas: orquestan datos y estado; solo definen la disposición
 ├── components/     piezas de dominio reutilizables (cuenta, movimiento, filtros, marco de acceso)
 └── ui/             sistema de diseño: theme/ (colores, tipografía, espaciado) y components/ (Button, TextField…)

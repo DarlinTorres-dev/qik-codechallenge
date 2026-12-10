@@ -4,8 +4,17 @@ import { FlatList, StyleSheet, View } from 'react-native';
 import { ACCOUNTS_QUERY } from '../api/operations';
 import { useAuth } from '../auth/AuthContext';
 import { AccountListItem } from '../components/AccountListItem';
+import { useConnectivity } from '../connectivity/ConnectivityContext';
 import type { AppStackParamList } from '../navigation/types';
-import { Button, EmptyState, ErrorState, LoadingState, Screen, Typography } from '../ui/components';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Screen,
+  StaleNotice,
+  Typography,
+} from '../ui/components';
 import { colors, radii, spacing } from '../ui/theme';
 
 /** First authenticated screen: proves the whole chain (token → GraphQL → data). */
@@ -16,6 +25,9 @@ export function AccountsScreen({
   const { data, loading, error, refetch } = useQuery(ACCOUNTS_QUERY, {
     notifyOnNetworkStatusChange: true,
   });
+  // When the connection is the problem, the app-wide banner already says so.
+  const offline = useConnectivity().status === 'offline';
+  const accounts = data?.accounts;
 
   return (
     <Screen>
@@ -32,7 +44,7 @@ export function AccountsScreen({
       </View>
 
       <View style={styles.body}>
-        {error ? (
+        {error && !accounts ? (
           <View style={styles.padded}>
             <ErrorState
               message="No se pudieron cargar tus cuentas."
@@ -44,10 +56,13 @@ export function AccountsScreen({
         ) : (
           <FlatList
             contentContainerStyle={styles.list}
-            data={data?.accounts ?? []}
+            data={accounts ?? []}
             ItemSeparatorComponent={() => <View style={styles.separator} />}
             keyExtractor={(account) => account.id}
             ListEmptyComponent={<EmptyState message="Aún no tienes cuentas." />}
+            ListHeaderComponent={
+              error && !offline ? <StaleNotice onRetry={() => void refetch()} /> : undefined
+            }
             onRefresh={() => void refetch()}
             refreshing={loading}
             renderItem={({ item }) => (
