@@ -180,6 +180,14 @@ Después se prueba todo igual que en el teléfono: registro, inicio de sesión, 
 
 **Problemas frecuentes.** *Expo no encuentra `adb`*: define `ANDROID_HOME` en esa terminal. *`failed to install … .apk`*: falta almacenamiento en el AVD. *El bundle no termina de descargarse o aparece «Process system isn't responding»*: falta RAM en el AVD o en el PC; cierra programas y sube la RAM del AVD.
 
+### Build nativo de Android (en preparación)
+
+Además de Expo Go, el proyecto se está preparando para compilar un APK nativo de depuración. **Expo Go sigue siendo el método principal y no cambia.**
+
+- **Identificador de la app:** `dev.darlintorres.qikledger`, el mismo para Android (`android.package`) y para iOS (`ios.bundleIdentifier`), definido en `mobile/app.json`. Es un espacio de nombres propio (no `com.qik.*`, que pertenece a la empresa) y, una vez publicada una app en una tienda, ya no se puede cambiar. Expo Go lo ignora. `mobile/src/native-identifiers.spec.ts` comprueba que es válido y que las carpetas `android/` e `ios/`, que se generan a partir de `app.json`, siguen sin versionarse.
+- **Requisitos del SDK de Android** (React Native 0.88, Expo SDK 58): JDK 17 o superior (se usa el 21), plataforma 37.0, build-tools 37.0.0, NDK 27.1.12297006 y CMake 3.22.1, con las licencias del SDK aceptadas. El SDK que instala Visual Studio no trae los cuatro últimos: Gradle los descarga en la primera compilación.
+- **Pendiente:** el procedimiento de compilación e instalación se documentará aquí cuando se haya comprobado de principio a fin.
+
 ## Pruebas
 
 Las pruebas e2e del backend usan una base **aislada** (`qik_ledger_test`, creada por `docker/postgres/init.sql`) y la base lógica 1 de Redis, así que nunca tocan los datos de desarrollo. Necesitan la infraestructura levantada (`docker compose up -d`); aplican las migraciones por sí solas.
@@ -195,7 +203,7 @@ npx tsc --noEmit
 
 # Móvil
 cd mobile
-npm test                 # 533 pruebas
+npm test                 # 541 pruebas
 npm run test:cov
 npm run typecheck && npm run lint && npm run format:check
 ```
