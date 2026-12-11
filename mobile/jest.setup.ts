@@ -1,7 +1,3 @@
-/**
- * Secure storage is native: in tests it is replaced by an in-memory store with the same API, so
- * the storage code runs for real and tests can inspect exactly what would be written to the Keychain.
- */
 const mockMemory = new Map<string, string>();
 
 jest.mock('expo-secure-store', () => ({
@@ -16,7 +12,6 @@ jest.mock('expo-secure-store', () => ({
   }),
 }));
 
-/** Screens read the device's safe-area insets; in tests there is no device, so they are all zero. */
 jest.mock(
   'react-native-safe-area-context',
   () => jest.requireActual<{ default: object }>('react-native-safe-area-context/jest/mock').default,
