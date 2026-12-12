@@ -211,4 +211,66 @@ describe('envValidationSchema', () => {
       expect(validate(production).error).toBeUndefined();
     });
   });
+
+  describe('managed Redis (REDIS_PASSWORD, REDIS_TLS)', () => {
+    it('keeps the local setup working: no password, no TLS by default', () => {
+      const result = validate(validEnv);
+
+      expect(result.error).toBeUndefined();
+      expect(result.value).toMatchObject({ REDIS_TLS: false });
+      expect(result.value).not.toHaveProperty('REDIS_PASSWORD');
+    });
+
+    it('accepts a password and coerces the REDIS_TLS string coming from process.env', () => {
+      const result = validate({ ...validEnv, REDIS_PASSWORD: 's3cret-token', REDIS_TLS: 'true' });
+
+      expect(result.error).toBeUndefined();
+      expect(result.value).toMatchObject({ REDIS_PASSWORD: 's3cret-token', REDIS_TLS: true });
+      expect(validate({ ...validEnv, REDIS_TLS: 'false' }).value).toMatchObject({
+        REDIS_TLS: false,
+      });
+    });
+
+    it('treats an empty REDIS_PASSWORD as unset (a blank value in a dashboard or .env)', () => {
+      const result = validate({ ...validEnv, REDIS_PASSWORD: '' });
+
+      expect(result.error).toBeUndefined();
+      expect(result.value).not.toHaveProperty('REDIS_PASSWORD');
+    });
+
+    it('rejects a REDIS_TLS value that is not a boolean', () => {
+      expect(invalidKeys({ ...validEnv, REDIS_TLS: 'sí' })).toContain('REDIS_TLS');
+    });
+
+    it('is allowed in production too', () => {
+      const production = { ...validEnv, NODE_ENV: 'production', BCRYPT_COST: '12' };
+
+      expect(
+        validate({ ...production, REDIS_PASSWORD: 's3cret-token', REDIS_TLS: 'true' }).error,
+      ).toBeUndefined();
+    });
+  });
+
+  describe('TRUST_PROXY', () => {
+    it('defaults to 0: trust no proxy, as in local development', () => {
+      expect(validate(validEnv).value).toMatchObject({ TRUST_PROXY: 0 });
+    });
+
+    it('coerces a hop count coming from process.env', () => {
+      expect(validate({ ...validEnv, TRUST_PROXY: '1' }).value).toMatchObject({ TRUST_PROXY: 1 });
+    });
+
+    it('accepts a hop count only: `true` (trust the client-controlled leftmost entry) is rejected', () => {
+      expect(invalidKeys({ ...validEnv, TRUST_PROXY: 'true' })).toContain('TRUST_PROXY');
+      expect(invalidKeys({ ...validEnv, TRUST_PROXY: '1.5' })).toContain('TRUST_PROXY');
+      expect(invalidKeys({ ...validEnv, TRUST_PROXY: '-1' })).toContain('TRUST_PROXY');
+      expect(invalidKeys({ ...validEnv, TRUST_PROXY: '11' })).toContain('TRUST_PROXY');
+    });
+
+    it('is allowed in production', () => {
+      const production = { ...validEnv, NODE_ENV: 'production', BCRYPT_COST: '12' };
+
+      expect(validate({ ...production, TRUST_PROXY: '1' }).error).toBeUndefined();
+    });
+  });
 });

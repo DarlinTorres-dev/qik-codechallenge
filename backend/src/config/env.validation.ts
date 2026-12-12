@@ -11,6 +11,9 @@ export interface EnvironmentVariables {
   REDIS_HOST: string;
   REDIS_PORT: number;
   REDIS_DB: number;
+  REDIS_PASSWORD?: string;
+  REDIS_TLS: boolean;
+  TRUST_PROXY: number;
   JWT_SECRET: string;
   JWT_EXPIRES_IN_SECONDS: number;
   BCRYPT_COST: number;
@@ -43,6 +46,15 @@ export const envValidationSchema = Joi.object<EnvironmentVariables, true>({
   NODE_ENV: Joi.string().valid('development', 'test', 'production').required(),
   PORT: Joi.number().port().default(3000),
 
+  // Number of reverse proxies (e.g. a PaaS load balancer) between the client and this app whose
+  // X-Forwarded-For entry is trusted when working out the client IP (Express `trust proxy` = N).
+  // 0 (default) trusts none: X-Forwarded-For is ignored and the IP is the socket's, as in local
+  // development. A hop COUNT is used instead of `true` on purpose: `true` trusts the leftmost
+  // X-Forwarded-For entry, which the client controls, so the per-IP limit could be dodged by forging
+  // it. With N > 0 only the entry added by the N-th proxy from this app is used; too high a value
+  // re-opens that hole, so confirm the real number with the hosting provider.
+  TRUST_PROXY: Joi.number().integer().min(0).max(10).default(0),
+
   DB_HOST: Joi.string().hostname().required(),
   DB_PORT: Joi.number().port().default(5432),
   DB_USERNAME: Joi.string().required(),
@@ -52,6 +64,10 @@ export const envValidationSchema = Joi.object<EnvironmentVariables, true>({
   REDIS_HOST: Joi.string().hostname().required(),
   REDIS_PORT: Joi.number().port().default(6379),
   REDIS_DB: Joi.number().integer().min(0).max(15).default(0),
+  // Managed Redis (e.g. Upstash) requires AUTH and accepts TLS only. Both are optional so the local
+  // docker-compose Redis (no password, no TLS) keeps working unchanged. An empty value counts as unset.
+  REDIS_PASSWORD: Joi.string().empty(''),
+  REDIS_TLS: Joi.boolean().default(false),
 
   // HS256 signing key. The 32-character floor only catches obviously short values: it does NOT
   // measure randomness. In production the secret must come from a cryptographically secure

@@ -4,6 +4,7 @@ import Redis from 'ioredis';
 import type { EnvironmentVariables } from '../config/env.validation';
 import { CacheService } from './cache.service';
 import { REDIS_CLIENT } from './redis.constants';
+import { buildRedisOptions } from './redis.options';
 
 @Global()
 @Module({
@@ -13,19 +14,16 @@ import { REDIS_CLIENT } from './redis.constants';
       inject: [ConfigService],
       useFactory: (config: ConfigService<EnvironmentVariables, true>): Redis => {
         const logger = new Logger('Redis');
-        const client = new Redis({
-          host: config.get('REDIS_HOST', { infer: true }),
-          port: config.get('REDIS_PORT', { infer: true }),
-          db: config.get('REDIS_DB', { infer: true }),
-          // Fail fast instead of queueing commands forever while Redis is down: Redis is a
-          // cache here, so callers must be able to degrade to PostgreSQL quickly.
-          maxRetriesPerRequest: 1,
-          enableOfflineQueue: false,
-          connectTimeout: 2000,
-          // A connected but HUNG Redis must not hang requests either: every command has a deadline.
-          commandTimeout: config.get('REDIS_COMMAND_TIMEOUT_MS', { infer: true }),
-          retryStrategy: (attempt) => Math.min(attempt * 200, 2000),
-        });
+        const client = new Redis(
+          buildRedisOptions({
+            host: config.get('REDIS_HOST', { infer: true }),
+            port: config.get('REDIS_PORT', { infer: true }),
+            db: config.get('REDIS_DB', { infer: true }),
+            password: config.get('REDIS_PASSWORD', { infer: true }),
+            tls: config.get('REDIS_TLS', { infer: true }),
+            commandTimeoutMs: config.get('REDIS_COMMAND_TIMEOUT_MS', { infer: true }),
+          }),
+        );
         // Without a listener, ioredis would throw an unhandled 'error' event and crash the process.
         client.on('error', (error: Error) => logger.warn(`Connection problem: ${error.message}`));
         return client;

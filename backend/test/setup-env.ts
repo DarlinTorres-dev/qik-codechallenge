@@ -27,6 +27,11 @@ for (const [key, value] of Object.entries(composeDefaults)) {
 process.env.NODE_ENV = 'test';
 process.env.DB_NAME = 'qik_ledger_test';
 process.env.REDIS_DB = '1';
+// The suite talks to the local docker-compose Redis (no password, no TLS) and sits behind no proxy,
+// whatever a developer's .env says; the proxy specs opt in through helpers/trust-proxy-env.ts.
+delete process.env.REDIS_PASSWORD;
+process.env.REDIS_TLS = 'false';
+process.env.TRUST_PROXY = '0';
 process.env.JWT_SECRET = 'e2e-test-only-secret-0123456789abcdef0123456789';
 process.env.JWT_EXPIRES_IN_SECONDS = '3600';
 process.env.BCRYPT_COST = '4'; // bcrypt minimum: keeps the suite fast (production uses 12)
