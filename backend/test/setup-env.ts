@@ -32,6 +32,9 @@ process.env.REDIS_DB = '1';
 delete process.env.REDIS_PASSWORD;
 process.env.REDIS_TLS = 'false';
 process.env.TRUST_PROXY = '0';
+// The temporary proxy diagnostics are off unless a spec opts in (helpers/proxy-diagnostics-env.ts).
+process.env.PROXY_DIAGNOSTICS = 'false';
+delete process.env.PROXY_DIAGNOSTICS_TOKEN;
 process.env.JWT_SECRET = 'e2e-test-only-secret-0123456789abcdef0123456789';
 process.env.JWT_EXPIRES_IN_SECONDS = '3600';
 process.env.BCRYPT_COST = '4'; // bcrypt minimum: keeps the suite fast (production uses 12)

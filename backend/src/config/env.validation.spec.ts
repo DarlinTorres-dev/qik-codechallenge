@@ -273,4 +273,54 @@ describe('envValidationSchema', () => {
       expect(validate({ ...production, TRUST_PROXY: '1' }).error).toBeUndefined();
     });
   });
+
+  describe('PROXY_DIAGNOSTICS (temporary proxy-chain diagnostics)', () => {
+    const token = 'a'.repeat(32);
+
+    it('is off by default and needs no secret', () => {
+      const result = validate(validEnv);
+
+      expect(result.error).toBeUndefined();
+      expect(result.value).toMatchObject({ PROXY_DIAGNOSTICS: false });
+      expect(result.value).not.toHaveProperty('PROXY_DIAGNOSTICS_TOKEN');
+    });
+
+    it('requires the secret when switched on', () => {
+      expect(invalidKeys({ ...validEnv, PROXY_DIAGNOSTICS: 'true' })).toContain(
+        'PROXY_DIAGNOSTICS_TOKEN',
+      );
+      expect(
+        invalidKeys({ ...validEnv, PROXY_DIAGNOSTICS: 'true', PROXY_DIAGNOSTICS_TOKEN: '' }),
+      ).toContain('PROXY_DIAGNOSTICS_TOKEN');
+      expect(
+        validate({ ...validEnv, PROXY_DIAGNOSTICS: 'true', PROXY_DIAGNOSTICS_TOKEN: token }).error,
+      ).toBeUndefined();
+    });
+
+    it('rejects a secret shorter than 32 characters', () => {
+      expect(
+        invalidKeys({
+          ...validEnv,
+          PROXY_DIAGNOSTICS: 'true',
+          PROXY_DIAGNOSTICS_TOKEN: 'a'.repeat(31),
+        }),
+      ).toContain('PROXY_DIAGNOSTICS_TOKEN');
+    });
+
+    it('coerces the string coming from process.env and is allowed in production', () => {
+      const production = { ...validEnv, NODE_ENV: 'production', BCRYPT_COST: '12' };
+
+      expect(
+        validate({ ...production, PROXY_DIAGNOSTICS: 'true', PROXY_DIAGNOSTICS_TOKEN: token })
+          .value,
+      ).toMatchObject({ PROXY_DIAGNOSTICS: true });
+      expect(
+        invalidKeys({ ...validEnv, PROXY_DIAGNOSTICS: 'si', PROXY_DIAGNOSTICS_TOKEN: token }),
+      ).toContain('PROXY_DIAGNOSTICS');
+    });
+
+    it('ignores a leftover secret while the flag is off', () => {
+      expect(validate({ ...validEnv, PROXY_DIAGNOSTICS_TOKEN: token }).error).toBeUndefined();
+    });
+  });
 });
