@@ -180,13 +180,233 @@ Después se prueba todo igual que en el teléfono: registro, inicio de sesión, 
 
 **Problemas frecuentes.** *Expo no encuentra `adb`*: define `ANDROID_HOME` en esa terminal. *`failed to install … .apk`*: falta almacenamiento en el AVD. *El bundle no termina de descargarse o aparece «Process system isn't responding»*: falta RAM en el AVD o en el PC; cierra programas y sube la RAM del AVD.
 
-### Build nativo de Android (en preparación)
+### Build nativo de Android (APK de depuración y de release)
 
-Además de Expo Go, el proyecto se está preparando para compilar un APK nativo de depuración. **Expo Go sigue siendo el método principal y no cambia.**
+Además de Expo Go, la app se puede compilar como APK nativo. **Expo Go sigue siendo el método principal y no cambia**: `android/` se genera a partir de `mobile/app.json` y no se versiona (`mobile/.gitignore`), y `npm start` / `npm run android` siguen funcionando igual.
 
-- **Identificador de la app:** `dev.darlintorres.qikledger`, el mismo para Android (`android.package`) y para iOS (`ios.bundleIdentifier`), definido en `mobile/app.json`. Es un espacio de nombres propio (no `com.qik.*`, que pertenece a la empresa) y, una vez publicada una app en una tienda, ya no se puede cambiar. Expo Go lo ignora. `mobile/src/native-identifiers.spec.ts` comprueba que es válido y que las carpetas `android/` e `ios/`, que se generan a partir de `app.json`, siguen sin versionarse.
-- **Requisitos del SDK de Android** (React Native 0.88, Expo SDK 58): JDK 17 o superior (se usa el 21), plataforma 37.0, build-tools 37.0.0, NDK 27.1.12297006 y CMake 3.22.1, con las licencias del SDK aceptadas. El SDK que instala Visual Studio no trae los cuatro últimos: Gradle los descarga en la primera compilación.
-- **Pendiente:** el procedimiento de compilación e instalación se documentará aquí cuando se haya comprobado de principio a fin.
+**Qué se ha probado.** Todo en **Windows 11 con PowerShell**, con Expo SDK 58.1.2, React Native 0.88.2, Gradle 9.4.1 y AGP 9.2.1: APK de **depuración** `x86_64` (emulador) y `arm64-v8a` (Samsung S10, Android 9), y APK de **release** `arm64-v8a` instalado en el S10 y abierto **sin cable, sin Metro y sin el PC**. No se ha probado macOS, Linux, iOS, el formato App Bundle (`.aab`) ni la publicación en Google Play.
+
+> **Las rutas de esta sección son las de ese equipo, no requisitos.** `C:\dev\qik-ledger` (repo de trabajo), `C:\q` (clon de compilación), `C:\Android\sdk`, `C:\Android\keys`, `C:\Android\gradle-init`, `C:\Android\q` y las unidades `X:` e `Y:` son ejemplos: cámbialas por las tuyas. Lo que sí importa es la **longitud** de la ruta del repo (ver [Rutas largas de Windows](#rutas-largas-de-windows-problema-conocido)) y que la clave y los scripts queden **fuera del repositorio**.
+
+#### Identificador, permisos y copias de seguridad
+
+- **Identificador de la app:** `dev.darlintorres.qikledger`, el mismo para Android (`android.package`) y para iOS (`ios.bundleIdentifier`), definido en `mobile/app.json`. Es un espacio de nombres propio (no `com.qik.*`, que pertenece a la empresa) y, una vez publicada una app en una tienda, ya no se puede cambiar. Expo Go lo ignora. `mobile/src/native-identifiers.spec.ts` comprueba que es válido y que las carpetas `android/` e `ios/` siguen sin versionarse.
+- **Permisos y copias.** `mobile/app.json` retira con `android.blockedPermissions` los permisos que la app no usa (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `SYSTEM_ALERT_WINDOW`, `VIBRATE`, `USE_BIOMETRIC` y `USE_FINGERPRINT`) y desactiva las copias de seguridad automáticas de Android con `android.allowBackup: false` (el token de sesión no debe salir del dispositivo). En el APK de **release** comprobado, `aapt2` solo lista `INTERNET` y el permiso interno de la propia app (`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`); no es depurable y el tráfico HTTP en claro queda bloqueado. El APK de **depuración** añade lo que necesitan las herramientas de desarrollo (HTTP en claro hacia Metro y el menú de desarrollo).
+
+#### Requisitos (una sola vez)
+
+- **JDK 17 o superior** (se usa el 21), que también aporta `keytool`.
+- **Android SDK en una carpeta donde tu usuario pueda escribir**, con: plataforma 37.0, build-tools 37.0.0, NDK 27.1.12297006, CMake 3.22.1 y platform-tools, y las licencias aceptadas (`sdkmanager --licenses`). El SDK que instala Visual Studio (`C:\Program Files (x86)\Android\android-sdk`) suele ser de solo lectura para un usuario normal (lo fue aquí): Gradle no puede descargar lo que falte y la compilación falla por permisos. En ese caso usa un SDK propio (por ejemplo `C:\Android\sdk`).
+- **Variables, solo para la terminal en la que compilas** (no se guarda nada):
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\openjdk\jdk-21.0.8"
+$env:ANDROID_HOME = "C:\Android\sdk"
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+```
+
+#### Rutas largas de Windows (problema conocido)
+
+CMake/Ninja compila el código nativo de React Native y escribe cada objeto en una ruta que **incluye la ruta real de las fuentes**. Si el directorio del objeto pasa de 259 caracteres, la compilación falla en `configureCMake…`/`buildCMake…` con errores de `mkdir`. Cifras medidas en **ese equipo** (dependen de la ruta del repo y de las dependencias instaladas, no son universales): el build de depuración `arm64-v8a` desde `C:\dev\qik-ledger` (19 caracteres) llegó a 259, justo en el límite. Para el de **release** (carpeta `RelWithDebInfo`, 9 caracteres más) se **estimó** 268 a partir de esa medida, por lo que fallaría (no se llegó a compilar así). Lo que funcionó, combinado:
+
+1. **Carpeta de trabajo de CMake corta**, con un script de inicialización de Gradle (fuera del repo) y una unidad `Y:` creada con `subst` (la letra es arbitraria).
+2. **En release, el repo clonado en una ruta muy corta** (aquí `C:\q`, de 4 caracteres): el directorio más largo quedó en 255 caracteres, con un margen de 4. Cada carácter extra en la ruta del clon resta uno de margen, y añadir dependencias con rutas largas también lo reduce: busca la ruta más corta posible.
+
+Guarda estos scripts **fuera del repositorio**, por ejemplo en `C:\Android\gradle-init\`:
+
+`staging.init.gradle` (esta es la parte que hace el trabajo):
+
+```groovy
+allprojects { p ->
+  p.pluginManager.withPlugin('com.android.application') {
+    p.android.externalNativeBuild.cmake.buildStagingDirectory = new File('Y:/')
+  }
+}
+```
+
+<details>
+<summary><code>release-signing.init.gradle</code>: firma de release con una clave propia, sin contraseñas en el repo</summary>
+
+Lee todo de variables de entorno de la sesión, sustituye la firma de depuración que trae el `build.gradle` generado, **rechaza** la clave de depuración y los almacenes ubicados en las carpetas de repositorio que le indiques (en el código, las de ese equipo: no detecta por sí solo cualquier repositorio), y aborta si el release no queda firmado con `qikRelease`. No imprime contraseñas. AGP 9 no admite crear firmas después de la evaluación, por eso la firma se crea al aplicarse el plugin y se asigna en `finalizeDsl`.
+
+```groovy
+allprojects { p ->
+  p.pluginManager.withPlugin('com.android.application') {
+    def need = { String n ->
+      def v = System.getenv(n)
+      if (v == null || v.trim().isEmpty()) {
+        throw new GradleException("Falta la variable de entorno ${n}: no se firma release sin clave propia (la firma debug no esta permitida).")
+      }
+      return v
+    }
+    def storePath = need('QIK_RELEASE_STORE_FILE')
+    def storePass = need('QIK_RELEASE_STORE_PASSWORD')
+    def keyAlias  = need('QIK_RELEASE_KEY_ALIAS')
+    def keyPass   = need('QIK_RELEASE_KEY_PASSWORD')
+
+    def ks = new File(storePath)
+    if (!ks.isFile()) {
+      throw new GradleException("El almacen de claves no existe: ${ks.name}")
+    }
+    def canon = ks.canonicalPath.toLowerCase().replace('/', '\\')
+    if (ks.name.toLowerCase().contains('debug') || keyAlias == 'androiddebugkey') {
+      throw new GradleException('Se rechaza la clave debug para una compilacion release.')
+    }
+    // ESPECIFICO DE ESTE ENTORNO: c:\q\ (clon de compilacion) y c:\dev\ (repo de trabajo).
+    // Sustituyelas por las carpetas de TUS repositorios o clones; no son un requisito general.
+    if (canon.startsWith('c:\\q\\') || canon.startsWith('c:\\dev\\')) {
+      throw new GradleException('El almacen de claves no debe estar dentro de un repositorio o clon.')
+    }
+
+    def cfg = p.android.signingConfigs.maybeCreate('qikRelease')
+    cfg.storeFile = ks
+    cfg.storePassword = storePass
+    cfg.keyAlias = keyAlias
+    cfg.keyPassword = keyPass
+
+    p.extensions.getByName('androidComponents').finalizeDsl { ext ->
+      ext.buildTypes.getByName('release').signingConfig = ext.signingConfigs.getByName('qikRelease')
+    }
+  }
+}
+gradle.taskGraph.whenReady { graph ->
+  if (graph.allTasks.any { it.name.toLowerCase().contains('release') }) {
+    def rel = rootProject.findProject(':app')?.android?.buildTypes?.getByName('release')
+    def sc = rel?.signingConfig
+    println "[release-signing] firma del release -> config='${sc?.name}' alias='${sc?.keyAlias}' almacen='${sc?.storeFile?.name}'"
+    if (sc == null || sc.name != 'qikRelease') {
+      throw new GradleException('El release no usa la firma qikRelease; se aborta.')
+    }
+  }
+}
+```
+
+</details>
+
+**Diferencias entre lo documentado y lo que se probó:**
+
+- `staging.init.gradle`: aquí solo está la parte que hace el trabajo. El archivo probado añadía un bloque de diagnóstico (solo imprimía datos de la tarea `[x86_64]`, sin efecto en la compilación).
+- `release-signing.init.gradle`: el código es el probado; solo se añadió el comentario de las rutas específicas del entorno. Esas dos rutas (`c:\q\` y `c:\dev\`) son las de ese equipo y hay que cambiarlas por las tuyas.
+- La **lectura de la contraseña con `Read-Host -AsSecureString`** (más abajo) se comprobó de forma aislada, pero no es el mecanismo exacto con el que se compiló la prueba. El resto de comandos (`keytool` con `:env`, `gradlew`, `apksigner`, `aapt2`) son los ejecutados.
+
+#### APK de depuración
+
+El APK de depuración **no lleva el JavaScript dentro**: lo descarga de Metro en el PC, así que solo funciona con el PC conectado. Probado con la app en el repo `C:\dev\qik-ledger`:
+
+```powershell
+cd C:\dev\qik-ledger\mobile
+npm ci
+npx expo prebuild --platform android --no-install    # genera mobile/android (no se versiona)
+git restore package.json                             # prebuild reescribe scripts y escapes de package.json: revierte para no romper Expo Go (descarta también cambios propios en ese archivo)
+
+# Unidades temporales: X: es la RAÍZ del repo (no mobile/: el autolinking busca package.json), Y: es la carpeta de trabajo de CMake
+subst X: C:\dev\qik-ledger
+subst Y: C:\Android\q
+try {
+  cd X:\mobile\android
+  .\gradlew.bat -I C:\Android\gradle-init\staging.init.gradle -PreactNativeArchitectures=arm64-v8a assembleDebug
+} finally { cd C:\; subst Y: /D; subst X: /D }
+```
+
+- **Una ABI por compilación**: `arm64-v8a` para un teléfono real, `x86_64` para el emulador. Compilar solo una evita construir las demás y reduce el tiempo (`arm64-v8a` es la que da las rutas más largas).
+- **Salida:** `mobile\android\app\build\outputs\apk\debug\app-debug.apk`. Instálalo con `adb install -r app-debug.apk`.
+- **Para usarlo:** backend en marcha, `adb reverse tcp:8081 tcp:8081` (Metro) y `adb reverse tcp:3000 tcp:3000` (API), y Metro con la URL del backend incrustada: `$env:EXPO_PUBLIC_API_URL = 'http://localhost:3000'; npx expo start --port 8081 --clear`. Después abre la app en el dispositivo.
+
+#### APK de release (sin Metro ni PC)
+
+**1. Clon corto y preparación nativa.** Compila desde un clon aparte en una ruta muy corta, para no ensuciar tu repo de trabajo:
+
+```powershell
+git clone "<url-de-este-repositorio>" C:\q            # sustituye el marcador por la URL real
+cd C:\q\mobile
+npm ci
+npx expo prebuild --platform android --no-install
+git restore package.json                             # revierte los cambios laterales de prebuild (en un clon nuevo no hay cambios propios que perder)
+```
+
+Antes de compilar, comprueba en `android\app\src\main\AndroidManifest.xml` que aparecen los seis permisos con `tools:node="remove"`, `android:allowBackup="false"` y que **no** hay `usesCleartextTraffic` en el manifiesto principal (solo existe en los de depuración).
+
+**2. Clave de firma (una sola vez).** Genérala **fuera del repositorio y fuera de cualquier carpeta sincronizada** (OneDrive, Google Drive, Dropbox…), con permisos solo para tu usuario. `.gitignore` ya excluye `*.p12`, `*.jks` y `*.key`, pero no confíes solo en eso: la clave no debe estar nunca dentro de un repositorio.
+
+```powershell
+New-Item -ItemType Directory C:\Android\keys
+icacls C:\Android\keys /inheritance:r /grant:r "$(whoami):(OI)(CI)F"
+
+# Contraseña larga y aleatoria, generada y guardada en un gestor de contraseñas.
+# Se lee sin eco y solo vive en esta terminal. No la escribas dentro de un comando:
+# quedaría en el historial de PowerShell y visible en la lista de procesos.
+$s = Read-Host "Contraseña del almacén" -AsSecureString
+$env:QIK_RELEASE_STORE_PASSWORD = [Net.NetworkCredential]::new('', $s).Password
+
+& "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -storetype PKCS12 `
+  -keystore C:\Android\keys\qik-release.p12 -alias qik-release `
+  -keyalg RSA -keysize 4096 -validity 10000 `
+  -dname "CN=Qik Banco Digital, O=<tu nombre>" `
+  -storepass:env QIK_RELEASE_STORE_PASSWORD -keypass:env QIK_RELEASE_STORE_PASSWORD
+
+& "$env:JAVA_HOME\bin\keytool.exe" -list -v -keystore C:\Android\keys\qik-release.p12 `
+  -storepass:env QIK_RELEASE_STORE_PASSWORD    # anota la huella SHA-256 del certificado
+
+Remove-Item Env:QIK_RELEASE_STORE_PASSWORD     # la contraseña ya no se queda en la sesión
+```
+
+`-storepass:env` y `-keypass:env` leen la contraseña de la variable, así que no aparece en la línea de comandos. En PKCS12 la contraseña de la clave y la del almacén son la misma.
+
+> **Protege la clave y haz copia de seguridad.** La **contraseña va en un gestor de contraseñas** (cifrado), nunca en un archivo de texto, ni junto a la clave, ni en un chat, un correo o una nota. El **`.p12` se copia aparte**, a un medio externo tuyo y cifrado si es posible (por ejemplo, un USB cifrado), sin sincronización automática a la nube. Comprueba que la copia abre con `keytool -list` y que el hash coincide. Una copia en el mismo disco no protege de un fallo del disco ni de un robo; guardar la clave y su contraseña en el mismo sitio y sin cifrar anula la protección de la contraseña. **Si pierdes la clave no podrás publicar actualizaciones que se instalen sobre la app.** Nunca subas la clave ni la contraseña a Git.
+
+**3. Compilar.** La URL del backend es **obligatoria y debe ser `https`** (ver abajo) y se incrusta en el JavaScript al compilar. Las variables de firma viven solo en esta terminal y se limpian al terminar; `--no-daemon` hace que Gradle use un proceso de un solo uso que termina con la compilación y no conserva las variables en segundo plano. La contraseña se vuelve a pedir sin eco (cópiala desde tu gestor de contraseñas; no la leas de un archivo de texto):
+
+```powershell
+$s = Read-Host "Contraseña del almacén" -AsSecureString
+$pw = [Net.NetworkCredential]::new('', $s).Password
+
+subst Y: C:\Android\q
+try {
+  $env:EXPO_PUBLIC_API_URL = "https://api.tu-dominio.example"    # tu backend real, con https
+  $env:QIK_RELEASE_STORE_FILE = "C:\Android\keys\qik-release.p12"
+  $env:QIK_RELEASE_KEY_ALIAS = "qik-release"
+  $env:QIK_RELEASE_STORE_PASSWORD = $pw
+  $env:QIK_RELEASE_KEY_PASSWORD = $pw
+  cd C:\q\mobile\android
+  .\gradlew.bat --no-daemon `
+    -I C:\Android\gradle-init\staging.init.gradle `
+    -I C:\Android\gradle-init\release-signing.init.gradle `
+    -PreactNativeArchitectures=arm64-v8a assembleRelease
+} finally {
+  cd C:\; subst Y: /D
+  Remove-Item Env:QIK_RELEASE_STORE_FILE, Env:QIK_RELEASE_KEY_ALIAS, Env:QIK_RELEASE_STORE_PASSWORD, Env:QIK_RELEASE_KEY_PASSWORD, Env:EXPO_PUBLIC_API_URL -ErrorAction SilentlyContinue
+  $pw = $null; $s = $null
+}
+```
+
+Conviene ejecutar antes el mismo comando con `--dry-run` (no compila): debe imprimir `[release-signing] firma del release -> config='qikRelease' ...`. La compilación real tardó unos 7 minutos. Si falla por rutas largas, por R8 o por la firma, **no improvises**: revisa el error con las secciones anteriores.
+
+**4. Verificar el APK.** Está en `C:\q\mobile\android\app\build\outputs\apk\release\app-release.apk` (unos 25 MB para una ABI):
+
+```powershell
+$bt = "$env:ANDROID_HOME\build-tools\37.0.0"
+$apk = "C:\q\mobile\android\app\build\outputs\apk\release\app-release.apk"
+& "$bt\apksigner.bat" verify --verbose --print-certs $apk   # la huella SHA-256 debe ser la de TU clave, no la de depuración
+& "$bt\aapt2.exe" dump permissions $apk                     # solo INTERNET y el permiso interno de la app
+& "$bt\aapt2.exe" dump badging $apk                         # sin "application-debuggable"; native-code arm64-v8a; targetSdkVersion 36
+```
+
+En la prueba también se comprobó que `assets/index.android.bundle` es bytecode de Hermes (empieza por `C6 1F BC 03`), que `lib/` solo contiene `arm64-v8a` y que el manifiesto no declara `usesCleartextTraffic` ni `debuggable`. La firma es **solo v2**, que es lo que genera AGP con `minSdk 24` y que Android 9 acepta.
+
+**5. Instalar y probar.** `adb install app-release.apk`. Si había una app de depuración con el mismo identificador (firma distinta), desinstálala antes con `adb uninstall dev.darlintorres.qikledger`: se pierde solo la sesión guardada en el teléfono. La app arranca sin Metro, sin `adb reverse` y sin el PC.
+
+#### HTTPS y backend
+
+- **Un build de release exige `https`.** `mobile/src/config/api-url.ts` rechaza `http:` (lo comprueba `api-url.spec.ts`) y el módulo de configuración lanza un error al cargarse si `EXPO_PUBLIC_API_URL` falta o no es `https`, así que la app no llega a arrancar (por diseño; este fallo concreto no se ha provocado en un dispositivo). La variable se incrusta en el bundle **al compilar**: cambiar de servidor exige recompilar.
+- **El backend de este repositorio habla HTTP**: en producción debe ir detrás de un proxy que termine TLS (ver [Seguridad](#seguridad)). **Este repositorio no incluye un despliegue**, así que todavía no hay una URL de producción.
+- **La prueba de release se hizo con `https://release-test.invalid`**, un dominio reservado que nunca resuelve, solo para comprobar que la app arranca sola y muestra *«No se pudo conectar con el servidor. Revisa tu conexión.»*. **No es una URL de producción y con ella no se puede iniciar sesión**: el inicio de sesión, las cuentas y el aviso *Sin conexión con el servidor* de la sesión iniciada no se han probado en el APK de release.
+
+#### Limitaciones del build nativo
+
+- Una sola ABI por compilación; el APK de release de prueba es solo `arm64-v8a` (teléfonos recientes). Para un emulador x86_64 hay que compilar otro.
+- `android.versionCode` no está definido en `app.json` (se usa 1): para instalar una actualización encima, súbelo antes de compilar.
+- R8 (minificación) está activo en release, como trae la plantilla de Expo; el APK probado arranca y funciona con él.
+- Sin App Bundle ni publicación en tiendas; sin integración continua.
 
 ## Pruebas
 
@@ -290,7 +510,7 @@ La regla de saldo suficiente, por ejemplo, vive en el dominio y se prueba sin ba
 - **Límites de frecuencia.** Por **IP** en `/auth/register` y `/auth/login` (`AUTH_RATE_LIMIT`, `AUTH_RATE_TTL_SECONDS`; contador en memoria de cada instancia) y por **usuario** en `createAccount` y `recordTransaction` (`USER_RATE_LIMIT`, `USER_RATE_TTL_SECONDS`; compartido entre instancias a través de Redis y, si Redis cae, en memoria: nunca se desactiva). Los máximos y mínimos son más estrictos en producción.
 - **En producción** Swagger, la introspección de GraphQL y los stack traces están desactivados. `NODE_ENV` es obligatorio y no tiene valor por defecto, para que un entorno sin configurar nunca arranque con el comportamiento de desarrollo.
 - **Validación de entrada** estricta (`whitelist` y `forbidNonWhitelisted`), `CHECK` en la base de datos y migraciones versionadas (`synchronize: false`).
-- **Móvil.** Token en el almacén seguro del sistema, mensajes de error propios (nunca el texto del servidor) y `https` obligatorio en builds de release.
+- **Móvil.** Token en el almacén seguro del sistema, mensajes de error propios (nunca el texto del servidor) y `https` obligatorio en builds de release. En el APK de release de Android no hay copias de seguridad automáticas, el único permiso de sistema que pide es `INTERNET`, no es depurable y el HTTP en claro está bloqueado; la clave de firma vive fuera del repositorio (ver [Build nativo de Android](#build-nativo-de-android-apk-de-depuración-y-de-release)).
 - **HTTPS.** La API habla HTTP; en producción debe ir detrás de un proxy que termine TLS.
 
 ## Solución de problemas
@@ -302,6 +522,8 @@ La regla de saldo suficiente, por ejemplo, vive en el dominio y se prueba sin ba
 | Las pruebas e2e fallan con `database "qik_ledger_test" does not exist` | El volumen de PostgreSQL se creó antes de que existiera `init.sql`. Recréalo (**borra los datos de desarrollo**): `docker compose down -v && docker compose up -d`. |
 | Expo Go no conecta con el backend | Teléfono y PC en la misma Wi-Fi; abre el puerto 3000 en el firewall (PowerShell como administrador: `New-NetFirewallRule -DisplayName "Qik API" -Direction Inbound -LocalPort 3000 -Protocol TCP -Action Allow`); desactiva VPN. Si el PC tiene adaptadores virtuales (Hamachi, ZeroTier, Radmin), Expo puede anunciar la IP equivocada: fija la correcta con `REACT_NATIVE_PACKAGER_HOSTNAME=<ip-del-pc>` antes de `npm start`. Como alternativa, define `EXPO_PUBLIC_API_URL=http://<ip-del-pc>:3000` en `mobile/.env` y reinicia con `npm start -- --clear`. |
 | Emulador de Android | Ver [Ejecución en Android Emulator](#ejecución-en-android-emulator-windows): por defecto usa la IP LAN que anuncia Expo, igual que el teléfono; `10.0.2.2` es la alternativa independiente de la red. |
+| Compilar el APK falla en `configureCMake…` o `buildCMake…` con errores de `mkdir` o de ruta demasiado larga (Windows) | El directorio de los objetos nativos pasa de 259 caracteres. Usa la carpeta de trabajo corta `Y:` y, en release, un clon en una ruta muy corta: ver [Rutas largas de Windows](#rutas-largas-de-windows-problema-conocido). |
+| Compilar el APK falla por permisos al instalar o aceptar componentes del SDK | El SDK es de solo lectura para tu usuario (el de Visual Studio suele serlo). Usa un SDK propio, con las licencias aceptadas, y apunta `ANDROID_HOME` a él en esa terminal. |
 | `npm start` pregunta por actualizar Expo Go | Actualiza Expo Go en el teléfono: el SDK del proyecto es el 58. |
 | Empezar de cero | `docker compose down -v` borra los datos; luego `docker compose up -d` y `npm run migration:run`. |
 
@@ -315,5 +537,5 @@ Decisiones tomadas a propósito para acotar el alcance:
 - Sin tope de cuentas por usuario, sin cierre de cuentas ni roles de administrador: el dueño registra créditos y débitos sobre sus propias cuentas, como simulación de depósitos y retiros.
 - Los límites de frecuencia son de ventana fija; con Redis caído se aplican por instancia. El límite por IP de `/auth` es siempre por instancia y usa `req.ip`: detrás de un proxy hay que configurar `trust proxy`.
 - Las lecturas GraphQL no tienen límite de frecuencia ni de complejidad o profundidad de consulta.
-- La app móvil está pensada para Expo Go en dispositivos; la versión web no está soportada (el backend no habilita CORS).
+- La app móvil está pensada para Expo Go en dispositivos; la versión web no está soportada (el backend no habilita CORS). También se puede compilar un APK nativo de Android (ver [Build nativo de Android](#build-nativo-de-android-apk-de-depuración-y-de-release)), pero el de release necesita un backend con `https`, que este repositorio no despliega.
 - Sin CI/CD, despliegue ni observabilidad centralizada (fuera del alcance del reto): los logs salen por stdout.
