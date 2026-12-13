@@ -14,8 +14,6 @@ export interface EnvironmentVariables {
   REDIS_PASSWORD?: string;
   REDIS_TLS: boolean;
   TRUST_PROXY: number;
-  PROXY_DIAGNOSTICS: boolean;
-  PROXY_DIAGNOSTICS_TOKEN?: string;
   JWT_SECRET: string;
   JWT_EXPIRES_IN_SECONDS: number;
   BCRYPT_COST: number;
@@ -56,15 +54,6 @@ export const envValidationSchema = Joi.object<EnvironmentVariables, true>({
   // it. With N > 0 only the entry added by the N-th proxy from this app is used; too high a value
   // re-opens that hole, so confirm the real number with the hosting provider.
   TRUST_PROXY: Joi.number().integer().min(0).max(10).default(0),
-
-  // TEMPORARY proxy-chain diagnostics (GET /__diag/proxy). Off by default. When on, a secret is mandatory: it
-  // must be sent in the X-Diag-Token header, and the endpoint switches itself off 60 minutes after startup.
-  // The secret is never returned or logged; generate it with a secure source (e.g. `openssl rand -hex 32`).
-  PROXY_DIAGNOSTICS: Joi.boolean().default(false),
-  PROXY_DIAGNOSTICS_TOKEN: Joi.string()
-    .empty('')
-    .min(32)
-    .when('PROXY_DIAGNOSTICS', { is: true, then: Joi.required() }),
 
   DB_HOST: Joi.string().hostname().required(),
   DB_PORT: Joi.number().port().default(5432),
